@@ -7,6 +7,7 @@
     ./alacritty.nix
     ./fastfetch.nix
     ./clangd.nix
+    ./packages.nix
   ];
 
   programs.home-manager.enable = true;
