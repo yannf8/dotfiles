@@ -8,6 +8,7 @@
     ./fastfetch.nix
     ./clangd.nix
     ./packages.nix
+    ./nvim.nix
   ];
 
   programs.home-manager.enable = true;
