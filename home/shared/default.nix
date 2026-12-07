@@ -3,6 +3,7 @@
     ./zsh.nix
     ./bash.nix
     ./git.nix
+    ./tmux.nix
   ];
 
   programs.home-manager.enable = true;
