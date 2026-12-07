@@ -198,7 +198,7 @@ function M.start(bufnr)
 
   local source = vim.api.nvim_buf_get_name(bufnr)
   if source == '' then return notify('save the buffer to a file first', vim.log.levels.WARN) end
-  if vim.fn.executable 'pandoc' == 0 then return notify('pandoc is not installed (see DECISIONS-NVIM.md)', vim.log.levels.ERROR) end
+  if vim.fn.executable 'pandoc' == 0 then return notify('pandoc is not installed (it comes from home-manager, home/shared/nvim.nix)', vim.log.levels.ERROR) end
 
   if sessions[bufnr] then
     render(bufnr, function() open_viewer(bufnr) end) -- already watching: just refresh

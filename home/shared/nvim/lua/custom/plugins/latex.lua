@@ -9,7 +9,8 @@
 --   3. `<localleader>lv` / `:VimtexView` opens the PDF viewer.
 --   4. From then on every `:w` triggers a rebuild and the viewer reloads itself.
 --
--- Requires (system packages, see DECISIONS-NVIM.md):
+-- Requires system packages, not Nix (TeX is too big for a per-user closure).
+-- Fedora names below; MacTeX or BasicTeX on the Mac:
 --   texlive-scheme-basic, latexmk, texlive-collection-latexrecommended,
 --   texlive-collection-fontsrecommended, texlive-xetex, and a PDF viewer.
 
