@@ -4,5 +4,6 @@
     ./waybar.nix
     ./mako.nix
     ./fuzzel.nix
+    ./xdg.nix
   ];
 }
