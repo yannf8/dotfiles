@@ -6,7 +6,25 @@
   # its provider defaults, writes its own nvim/init.lua, which would collide
   # with ours. The unwrapped binary is what dnf/brew ship: nothing injected.
   # Needs 0.12+ for vim.pack.
-  home.packages = [ pkgs.neovim-unwrapped ];
+  home.packages = with pkgs; [
+    neovim-unwrapped
+
+    # Programs the config shells out to: small CLIs, same version on both OSes
+    tree-sitter   # nvim-treesitter (main branch) builds parsers with the CLI
+    nodejs        # Mason installs ts_ls, eslint and prettierd through npm
+    pandoc        # markdown-pdf preview (<leader>m...), pandoc/mermaid.lua
+    # ripgrep and fd (telescope) come from packages.nix
+  ];
+
+  # Left to the system, because they're big or tied to the OS:
+  # - C compiler + make: telescope-fzf-native, LuaSnip jsregexp, and the
+  #   tree-sitter CLI compiling parsers (Fedora gcc/make, Xcode CLT on the Mac)
+  # - TeX (latexmk, xelatex, kpsewhich): texlive on Fedora, MacTeX on the Mac
+  # - PDF viewer: zathura (dnf); the config falls back to okular, then xdg-open
+  # - mmdc (npm -g @mermaid-js/mermaid-cli): it drives a Chromium
+  # - clangd: Fedora's clang-tools-extra (Mason has no linux-arm64 build)
+  # - git, curl, unzip, tar, gzip for vim.pack and Mason; ssh and libcrypto
+  #   for live-share; wl-copy on Linux for the clipboard
 
   xdg.configFile."nvim/init.lua".source = ./nvim/init.lua;
   xdg.configFile."nvim/lua".source = ./nvim/lua;
