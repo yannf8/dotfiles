@@ -35,6 +35,14 @@ in
     # Rust: rustup's cargo, rustc, rustfmt etc. proxies, with toolchains in
     # ~/.rustup as before. nvim's rust-analyzer comes from Mason.
     rustup
+
+    # terminal toys, installed on purpose (all tiny)
+    cowsay
+    figlet
+    toilet
+    lolcat
+    cmatrix
+    asciiquarium
   ]
   # strace is Linux-only (dtruss is the Mac's). plocate is left out:
   # Fedora's reads the database its own updatedb timer builds, which a Nix
