@@ -1,5 +1,6 @@
-# CLI tools from Nix on every machine. tmux, git, gh and fastfetch come with
-# their programs.* modules; home-manager itself with programs.home-manager.
+# Tools this config itself relies on, plus `rebuild`. Everyday CLI tools are
+# in cli.nix. tmux, git, gh and fastfetch come with their programs.* modules;
+# home-manager itself with programs.home-manager.
 { pkgs, ... }:
 let
   inherit (pkgs.stdenv.hostPlatform) isDarwin;

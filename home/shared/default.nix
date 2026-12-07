@@ -8,6 +8,7 @@
     ./fastfetch.nix
     ./clangd.nix
     ./packages.nix
+    ./cli.nix
     ./nvim.nix
   ];
 
