@@ -46,6 +46,36 @@ MAC_TEX_PKGS=(
   adjustbox collectbox csquotes threeparttable selnolig
 )
 MAC_TLMGR=/Library/TeX/texbin/tlmgr
+YUM_REPOS=/etc/yum.repos.d
+
+# Desktop apps, one per line:
+#   name | Fedora: dnf:package[:repo] or flatpak:id | command that means it's
+#   already there (any install method) | macOS cask | macOS app
+# Fedora prefers the distro or the vendor's own rpm repo, else Flathub.
+APPS=(
+  "Brave|dnf:brave-browser:brave|brave-browser|brave-browser|Brave Browser.app"
+  "Zen browser|flatpak:app.zen_browser.zen|zen|zen|Zen.app"
+  "VS Code|dnf:code:vscode|code|visual-studio-code|Visual Studio Code.app"
+  "Spotify|flatpak:com.spotify.Client|spotify|spotify|Spotify.app"
+  "Steam|dnf:steam:rpmfusion|steam|steam|Steam.app"
+  "Thunderbird|dnf:thunderbird|thunderbird|thunderbird|Thunderbird.app"
+  "Zoom|flatpak:us.zoom.Zoom|zoom|zoom|zoom.us.app"
+  "KiCad|dnf:kicad|kicad|kicad|KiCad"
+  "Parsec|flatpak:com.parsecgaming.parsec|parsecd|parsec|Parsec.app"
+  "Proton VPN|flatpak:com.protonvpn.www|protonvpn-app|protonvpn|ProtonVPN.app"
+  "Cloudflare WARP|dnf:cloudflare-warp:warp|warp-cli|cloudflare-warp|Cloudflare WARP.app"
+  "Logseq|flatpak:com.logseq.Logseq||logseq|Logseq.app"
+  "calibre|dnf:calibre|calibre|calibre|calibre.app"
+)
+# Microsoft publishes no .repo file, only this text (code.visualstudio.com)
+VSCODE_REPO='[code]
+name=Visual Studio Code
+baseurl=https://packages.microsoft.com/yumrepos/vscode
+enabled=1
+autorefresh=1
+type=rpm-md
+gpgcheck=1
+gpgkey=https://packages.microsoft.com/keys/microsoft.asc'
 
 # Old locations the config replaces with a new path. git and tmux would
 # still read these on top of the new files.
@@ -104,6 +134,14 @@ run() {
 # For the summary at the end
 installed() { INSTALLED+=("$*"); }
 next_step() { NEXT_STEPS+=("$*"); }
+
+# join A B C -> "A, B, C"
+join() {
+  local out=$1
+  shift
+  while (( $# )); do out="$out, $1"; shift; done
+  printf '%s' "$out"
+}
 
 # ---------------------------------------------------------------- questions
 # Answers come from /dev/tty, so they work under `curl ... | bash` too.
@@ -196,7 +234,7 @@ mac_has() {
 # id is already set up (dnf5 syntax: Fedora 41 and later)
 fedora_repo() {
   local id=$1 url=$2
-  if grep -qsF "[$id]" /etc/yum.repos.d/*.repo; then return 0; fi
+  if grep -qsF "[$id]" "$YUM_REPOS"/*.repo; then return 0; fi
   rpm -q dnf5-plugins >/dev/null 2>&1 || run sudo dnf install -y dnf5-plugins
   run sudo dnf config-manager addrepo --from-repofile="$url"
 }
@@ -850,6 +888,142 @@ claude_code() {
   fi
 }
 
+# app_installed "name|fedora|command|cask|app"
+app_installed() {
+  local name fedora cmd cask app id
+  IFS='|' read -r name fedora cmd cask app <<<"$1"
+  if [[ $OS == mac ]]; then
+    mac_has "$app"
+    return
+  fi
+  if [[ -n $cmd ]] && { have "$cmd" || [[ -x $HOME/.local/bin/$cmd ]]; }; then return 0; fi
+  id=${fedora#*:}
+  case $fedora in
+    dnf:*) rpm -q "${id%%:*}" >/dev/null 2>&1 ;;
+    flatpak:*) have flatpak && flatpak info "$id" >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+# One question: Enter installs every app not yet installed, numbers leave
+# some out
+apps() {
+  step "Apps"
+  if [[ $OS != mac && $DISTRO != fedora ]]; then
+    say "app installs are set up for Fedora and macOS only; skipped"
+    return
+  fi
+  # reply, not answer: ask has a local of that name, which would shadow it
+  local entry name i=0 todo=() picked=() reply="" word skip
+  for entry in "${APPS[@]}"; do
+    i=$((i + 1))
+    name=${entry%%|*}
+    if app_installed "$entry"; then
+      say "  $i. $name (installed)"
+    else
+      say "  $i. $name"
+      todo+=("$i")
+    fi
+  done
+  if (( ${#todo[@]} == 0 )); then
+    say "all installed"
+    return
+  fi
+  ask reply "Install the ones not installed? Enter for all, n for none, or numbers to leave out (like: 3 5)" y
+  case $reply in
+    [Nn]*) return ;;
+    [Yy]*) reply="" ;;
+  esac
+  reply=${reply//,/ }
+  for i in "${todo[@]}"; do
+    skip=0
+    for word in $reply; do
+      if [[ $word == "$i" ]]; then skip=1; fi
+    done
+    (( skip )) || picked+=("${APPS[i - 1]}")
+  done
+  if (( ${#picked[@]} == 0 )); then
+    say "nothing to install"
+    return
+  fi
+  if [[ $OS == mac ]]; then
+    apps_mac "${picked[@]}"
+  else
+    apps_fedora "${picked[@]}"
+  fi
+}
+
+apps_mac() {
+  brew_ready || return 0
+  local entry name fedora cmd cask app
+  for entry in "$@"; do
+    IFS='|' read -r name fedora cmd cask app <<<"$entry"
+    if run brew_cmd install --cask "$cask"; then
+      installed "$name"
+    else
+      warn "$name failed to install; carrying on"
+    fi
+  done
+}
+
+apps_fedora() {
+  local entry name fedora cmd cask app id repo pkgs=() names=() flatpaks=() fnames=()
+  for entry in "$@"; do
+    IFS='|' read -r name fedora cmd cask app <<<"$entry"
+    id=${fedora#*:}
+    case $fedora in
+      dnf:*:*)
+        repo=${id#*:}
+        apps_fedora_repo "$repo"
+        pkgs+=("${id%%:*}")
+        names+=("$name")
+        ;;
+      dnf:*) pkgs+=("$id"); names+=("$name") ;;
+      flatpak:*) flatpaks+=("$id"); fnames+=("$name") ;;
+    esac
+  done
+  if (( ${#pkgs[@]} )); then
+    if run sudo dnf install -y "${pkgs[@]}"; then
+      installed "$(join "${names[@]}")"
+    else
+      warn "dnf failed to install $(join "${names[@]}"); carrying on"
+    fi
+  fi
+  if (( ${#flatpaks[@]} )); then
+    have flatpak || run sudo dnf install -y flatpak
+    run sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    if run sudo flatpak install -y --noninteractive flathub "${flatpaks[@]}"; then
+      installed "$(join "${fnames[@]}") (Flathub)"
+    else
+      warn "flatpak failed to install $(join "${fnames[@]}"); carrying on"
+    fi
+  fi
+}
+
+# The repos some apps need, added only when one of those apps is picked
+apps_fedora_repo() {
+  local v
+  case $1 in
+    rpmfusion)
+      rpm -q rpmfusion-free-release rpmfusion-nonfree-release >/dev/null 2>&1 && return 0
+      v=$(rpm -E %fedora)
+      run sudo dnf install -y \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$v.noarch.rpm" \
+        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$v.noarch.rpm"
+      ;;
+    brave) fedora_repo brave-browser https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo ;;
+    warp) fedora_repo cloudflare-warp-stable https://pkg.cloudflareclient.com/cloudflare-warp-ascii.repo ;;
+    vscode)
+      grep -qsF "[code]" "$YUM_REPOS"/*.repo && return 0
+      if (( DRY_RUN )); then
+        say "  would write $YUM_REPOS/vscode.repo (Microsoft's VS Code repo)"
+      else
+        printf '%s\n' "$VSCODE_REPO" | sudo tee "$YUM_REPOS/vscode.repo" >/dev/null
+      fi
+      ;;
+  esac
+}
+
 login_shell() {
   if [[ $OS == mac ]]; then
     dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}'
@@ -939,6 +1113,7 @@ main() {
   first_switch
   setup_tailscale
   claude_code
+  apps
   zsh_login_shell
   summary
 }
