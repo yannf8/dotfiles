@@ -9,7 +9,8 @@ curl -fsSL https://raw.githubusercontent.com/yannf8/dotfiles/main/install.sh | b
 ```
 
 The installer works out whether it's on macOS or Linux and:
-- installs Nix (and Homebrew on a Mac)
+- updates the system and installs Nix (and Homebrew on a Mac)
+- installs what nvim needs (compilers, clangd, TeX), Tailscale, Claude Code and desktop apps
 - signs you in to GitHub
 - asks for your name, email and device name
 - removes old symlinked dotfiles
