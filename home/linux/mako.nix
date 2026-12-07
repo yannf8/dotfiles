@@ -1,4 +1,5 @@
 # Mako from dnf. Sway starts it (`exec mako` in sway.nix), so no unit here.
+{ lib, ... }:
 {
   services.mako = {
     enable = true;
@@ -26,4 +27,10 @@
       };
     };
   };
+
+  # home-manager's reload hook calls a bare `makoctl`, but activation runs
+  # with Nix's PATH, which doesn't have dnf's /usr/bin
+  xdg.configFile."mako/config".onChange = lib.mkForce ''
+    /usr/bin/makoctl reload || true
+  '';
 }
