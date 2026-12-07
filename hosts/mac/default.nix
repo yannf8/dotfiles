@@ -60,6 +60,8 @@ let
     // { enter = "mode main"; esc = "mode main"; };
 in
 {
+  imports = [ ./menubar.nix ];   # the study timer's book in the menu bar (SwiftBar)
+
   nixpkgs.hostPlatform = "aarch64-darwin";
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
