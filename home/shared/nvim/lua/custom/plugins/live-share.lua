@@ -28,7 +28,7 @@
 --
 -- Requires (all already present on this machine):
 --   ssh       -- builds the reverse tunnel to the relay
---   openssl   -- libcrypto.so.3, for the end-to-end encryption
+--   openssl   -- libcrypto, for the end-to-end encryption (see openssl_lib)
 --   wl-copy   -- so the share URL lands in the Wayland clipboard
 
 vim.pack.add { { src = 'https://github.com/azratul/live-share.nvim' } }
@@ -74,10 +74,11 @@ require('live-share').setup {
   -- Where the plugin stashes the generated URL. Leave as-is.
   service_url = '/tmp/service.url',
 
-  -- nil = autodetect libcrypto. Fedora keeps it at /usr/lib64/libcrypto.so.3,
-  -- which autodetect finds. If you ever see an "openssl library not found"
-  -- error after a system upgrade, hardcode the path here.
-  openssl_lib = nil,
+  -- Fallback when autodetecting libcrypto fails. A Nix-built nvim can't load
+  -- the system's libcrypto (its loader doesn't search /usr/lib64), so
+  -- home-manager (nvim.nix) points this variable at Nix's openssl. nil (unset)
+  -- = autodetect only, which finds Fedora's /usr/lib64/libcrypto.so.3.
+  openssl_lib = vim.env.NVIM_LIVESHARE_LIBCRYPTO,
 
   -- Flip to true and check `:messages` if a session won't establish.
   debug = false,

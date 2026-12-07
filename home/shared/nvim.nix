@@ -23,8 +23,14 @@
   # - PDF viewer: zathura (dnf); the config falls back to okular, then xdg-open
   # - mmdc (npm -g @mermaid-js/mermaid-cli): it drives a Chromium
   # - clangd: Fedora's clang-tools-extra (Mason has no linux-arm64 build)
-  # - git, curl, unzip, tar, gzip for vim.pack and Mason; ssh and libcrypto
-  #   for live-share; wl-copy on Linux for the clipboard
+  # - git, curl, unzip, tar, gzip for vim.pack and Mason; ssh for
+  #   live-share; wl-copy on Linux for the clipboard
+
+  # live-share loads libcrypto through LuaJIT's FFI. A Nix-built nvim can't
+  # load the system one (Nix's loader skips /usr/lib64, and Fedora's
+  # libcrypto needs Fedora's libz), so point it at Nix's openssl.
+  home.sessionVariables.NVIM_LIVESHARE_LIBCRYPTO =
+    "${pkgs.openssl.out}/lib/libcrypto${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}";
 
   xdg.configFile."nvim/init.lua".source = ./nvim/init.lua;
   xdg.configFile."nvim/lua".source = ./nvim/lua;
