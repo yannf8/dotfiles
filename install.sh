@@ -992,6 +992,11 @@ apps_fedora() {
   if (( ${#flatpaks[@]} )); then
     have flatpak || run sudo dnf install -y flatpak
     run sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    # Fedora can ship Flathub filtered down to a few apps (Spotify and Zoom
+    # aren't in it); lift the filter so the full catalogue installs
+    if flatpak remotes --columns=name,filter 2>/dev/null | awk '$1 == "flathub" && $2 != "-" && $2 != "" { found = 1 } END { exit !found }'; then
+      run sudo flatpak remote-modify --no-filter flathub
+    fi
     if run sudo flatpak install -y --noninteractive flathub "${flatpaks[@]}"; then
       installed "$(join "${fnames[@]}") (Flathub)"
     else
