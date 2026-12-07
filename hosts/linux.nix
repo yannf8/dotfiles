@@ -9,4 +9,8 @@
 
   # Not NixOS: set XDG_DATA_DIRS etc. so Nix-installed apps are found
   targets.genericLinux.enable = true;
+
+  # GUI apps come from the distro, so no Nix package needs the GPU drivers
+  # (and every rebuild stops nagging to set them up)
+  targets.genericLinux.gpu.enable = false;
 }
