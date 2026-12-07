@@ -27,5 +27,8 @@
 
     # `metric-x`: the fake mission-control dashboard
     pkgs.metric-x
+
+    # clangd for nvim: the Command Line Tools ship one, but not on PATH
+    (pkgs.writeShellScriptBin "clangd" ''exec xcrun clangd "$@"'')
   ];
 }
