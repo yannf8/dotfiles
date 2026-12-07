@@ -21,6 +21,16 @@ in
     git-filter-repo
     gitleaks
     shellcheck
+
+    # web and infra
+    hugo
+    cloudflared
+    rclone
+    age
+
+    # HTML/CSS to PDF (the cheat sheets). As an application, so its Python
+    # stays inside its wrapper instead of landing on PATH.
+    (python3Packages.toPythonApplication python3Packages.weasyprint)
   ]
   # strace is Linux-only (dtruss is the Mac's). plocate is left out:
   # Fedora's reads the database its own updatedb timer builds, which a Nix
