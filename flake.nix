@@ -5,9 +5,11 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     home-manager.url = "github:nix-community/home-manager";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
+    nix-darwin.url = "github:nix-darwin/nix-darwin/master";
+    nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, home-manager, ... }:
+  outputs = { self, nixpkgs, home-manager, nix-darwin, ... }:
     let
       # Whoever runs `rebuild`, so the same config works for any username.
       # Needs --impure (rebuild passes it); under sudo, the user who ran sudo.
@@ -38,6 +40,9 @@
       # Linux desktop: sway, waybar, mako, fuzzel
       homeModules.linux = ./home/linux;
 
+      # macOS: Homebrew and OrbStack in the shell, Mac-only commands
+      homeModules.darwin = ./home/darwin;
+
       # One keybinding table for sway and AeroSpace
       lib.keys = import ./home/keys.nix;
 
@@ -47,6 +52,26 @@
         "x86_64-linux-desktop" = linux "x86_64-linux" true;
         "aarch64-linux" = linux "aarch64-linux" false;
         "aarch64-linux-desktop" = linux "aarch64-linux" true;
+      };
+
+      # Apple Silicon Mac: nix-darwin for the system, home-manager inside it
+      darwinConfigurations.mac = nix-darwin.lib.darwinSystem {
+        specialArgs = { inherit user; };
+        modules = [
+          ./hosts/mac
+          home-manager.darwinModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            # Existing files home-manager takes over are renamed, not overwritten
+            home-manager.backupFileExtension = "before-home-manager";
+            home-manager.extraSpecialArgs = { inherit user; };
+            home-manager.users.${user}.imports = [
+              self.homeModules.default
+              self.homeModules.darwin
+            ];
+          }
+        ];
       };
     };
 }
