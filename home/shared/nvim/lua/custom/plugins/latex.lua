@@ -23,7 +23,17 @@
 --              jumps Neovim to a spot you clicked in the PDF).
 --   okular  -- ships with KDE, auto-reloads, forward SyncTeX only.
 --   xdg-open -- last resort: opens the PDF, no SyncTeX, reload depends on the app.
-if vim.fn.executable 'zathura' == 1 then
+-- On the Mac: Skim if it is installed (reloads, full SyncTeX), else `open`,
+-- which hands the PDF to the default app (usually Preview).
+if vim.fn.has 'mac' == 1 then
+  if vim.fn.isdirectory '/Applications/Skim.app' == 1 or vim.fn.isdirectory(vim.fn.expand '~/Applications/Skim.app') == 1 then
+    vim.g.vimtex_view_method = 'skim'
+  else
+    vim.g.vimtex_view_method = 'general'
+    vim.g.vimtex_view_general_viewer = 'open'
+    vim.g.vimtex_view_general_options = '@pdf'
+  end
+elseif vim.fn.executable 'zathura' == 1 then
   vim.g.vimtex_view_method = 'zathura'
 elseif vim.fn.executable 'okular' == 1 then
   vim.g.vimtex_view_method = 'general'

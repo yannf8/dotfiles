@@ -20,6 +20,7 @@
 --   vim.g.markdown_pdf_args       -- table of extra pandoc args, APPENDED to the
 --                                    defaults (a later -V of the same key wins)
 --   vim.g.markdown_pdf_viewer     -- default: first of zathura / okular / xdg-open
+--                                    (`open` on the Mac)
 --   vim.g.markdown_pdf_mainfont   -- body font, default 'Liberation Sans'
 --   vim.g.markdown_pdf_monofont   -- code font, default 'Adwaita Mono'
 --   vim.g.markdown_pdf_mono_scale -- code size vs body, default '0.85' (GitHub's ratio)
@@ -40,9 +41,12 @@ local function notify(msg, level) vim.notify('[markdown-pdf] ' .. msg, level or 
 
 --- Pick a PDF viewer that reloads when the file on disk changes.
 --- zathura and okular both watch the file; xdg-open delegates to whatever is
---- registered for application/pdf and may not reload.
+--- registered for application/pdf and may not reload. On the Mac, `open` hands
+--- the PDF to the default app: Preview reloads it when you switch back to it,
+--- Skim when its "check for file changes" setting is on.
 local function find_viewer()
   if vim.g.markdown_pdf_viewer then return vim.g.markdown_pdf_viewer end
+  if vim.fn.has 'mac' == 1 then return 'open' end
   for _, candidate in ipairs { 'zathura', 'okular' } do
     if vim.fn.executable(candidate) == 1 then return candidate end
   end
