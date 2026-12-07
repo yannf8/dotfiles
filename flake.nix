@@ -1,5 +1,5 @@
 {
-  description = "Yann's dotfiles: home-manager for Linux and macOS";
+  description = "Dotfiles: one home-manager config for Linux and macOS";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -7,26 +7,46 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, home-manager, ... }: {
-    # Every machine, Linux or macOS: shell, editor, terminal, tmux, git
-    homeModules.default = ./home/shared;
+  outputs = { self, nixpkgs, home-manager, ... }:
+    let
+      # Whoever runs `rebuild`, so the same config works for any username.
+      # Needs --impure (rebuild passes it); under sudo, the user who ran sudo.
+      user =
+        let
+          sudoUser = builtins.getEnv "SUDO_USER";
+          envUser = builtins.getEnv "USER";
+        in
+        if sudoUser != "" then sudoUser
+        else if envUser != "" && envUser != "root" then envUser
+        else "yannf";   # pure evaluation, e.g. nix flake check
 
-    # Linux desktop: sway, waybar, mako, fuzzel
-    homeModules.linux = ./home/linux;
+      # Standalone home-manager on a non-NixOS Linux, with or without the
+      # sway desktop
+      linux = system: desktop: home-manager.lib.homeManagerConfiguration {
+        pkgs = nixpkgs.legacyPackages.${system};
+        extraSpecialArgs = { inherit user; };
+        modules = [
+          self.homeModules.default
+          ./hosts/linux.nix
+        ] ++ nixpkgs.lib.optional desktop self.homeModules.linux;
+      };
+    in
+    {
+      # Every machine: shell, editor, terminal, tmux, git
+      homeModules.default = ./home/shared;
 
-    # One keybinding table, turned into sway bindings here and AeroSpace
-    # bindings in dotfiles-macos
-    lib.keys = import ./home/keys.nix;
+      # Linux desktop: sway, waybar, mako, fuzzel
+      homeModules.linux = ./home/linux;
 
-    # This laptop (Fedora). `home-manager switch --flake ~/dotfiles` picks it
-    # by username.
-    homeConfigurations.yannf = home-manager.lib.homeManagerConfiguration {
-      pkgs = nixpkgs.legacyPackages.x86_64-linux;
-      modules = [
-        self.homeModules.default
-        self.homeModules.linux
-        ./hosts/fedora.nix
-      ];
+      # One keybinding table for sway and AeroSpace
+      lib.keys = import ./home/keys.nix;
+
+      # install.sh picks one; rebuild remembers it
+      homeConfigurations = {
+        "x86_64-linux" = linux "x86_64-linux" false;
+        "x86_64-linux-desktop" = linux "x86_64-linux" true;
+        "aarch64-linux" = linux "aarch64-linux" false;
+        "aarch64-linux-desktop" = linux "aarch64-linux" true;
+      };
     };
-  };
 }
