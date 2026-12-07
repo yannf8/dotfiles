@@ -4,11 +4,13 @@
   programs.git = {
     enable = true;
     settings = {
-      user.name = "Yann Fiedler";
-      user.email = "167409437+yannf8@users.noreply.github.com";
       core.editor = "nvim";
       init.defaultBranch = "main";
     };
+
+    # Name and email live in an untracked file that install.sh writes, so
+    # the repo works for anyone. Included last, so it can override the rest.
+    includes = [ { path = "~/.config/git/config.local"; } ];
   };
 
   # GitHub sign-in for git over https. The token stays in gh's own
