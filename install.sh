@@ -47,6 +47,8 @@ REPO_READY=0
 TARGET=""
 GIT_NAME=""
 GIT_EMAIL=""
+INSTALLED=()     # for the summary
+NEXT_STEPS=()
 USER=${USER:-$(id -un)}
 export USER
 
@@ -65,9 +67,9 @@ pretty() { local tilde='~'; printf '%s' "${1/#$HOME/$tilde}"; }
 run() {
   if (( DRY_RUN )); then
     local shown=("$@")
-    if [[ ${shown[0]} == git_cmd || ${shown[0]} == gh_cmd ]]; then
-      shown[0]=${shown[0]%_cmd}
-    fi
+    case ${shown[0]} in
+      *_cmd) shown[0]=${shown[0]%_cmd} ;;   # git_cmd -> git, brew_cmd -> brew
+    esac
     printf '  would run:'
     printf ' %q' "${shown[@]}"
     printf '\n'
@@ -75,6 +77,10 @@ run() {
     "$@"
   fi
 }
+
+# For the summary at the end
+installed() { INSTALLED+=("$*"); }
+next_step() { NEXT_STEPS+=("$*"); }
 
 # ---------------------------------------------------------------- questions
 # Answers come from /dev/tty, so they work under `curl ... | bash` too.
@@ -588,15 +594,31 @@ zsh_login_shell() {
 
 summary() {
   step "Done"
+  local item n=1
   if (( DRY_RUN )); then
     say "Dry run: nothing was changed."
-    return
+  else
+    say "  repo:           $(pretty "$DOTFILES")"
+    say "  configuration:  $TARGET"
+    [[ -z $GIT_NAME ]] || say "  git:            $GIT_NAME <$GIT_EMAIL>"
   fi
-  say "  repo:           $(pretty "$DOTFILES")"
-  say "  configuration:  $TARGET"
-  [[ -z $GIT_NAME ]] || say "  git:            $GIT_NAME <$GIT_EMAIL>"
+  # bash 3.2 with set -u: an empty array can't be expanded, so check first
+  if (( ${#INSTALLED[@]} )); then
+    say ""
+    if (( DRY_RUN )); then say "Would install:"; else say "Installed:"; fi
+    for item in "${INSTALLED[@]}"; do say "  - $item"; done
+  fi
   say ""
-  say "Open a new terminal to load it. From now on: edit, then run \`rebuild\`."
+  say "Next:"
+  say "  $n. Log out and back in, so the login shell and desktop pick up the config"
+  if (( ${#NEXT_STEPS[@]} )); then
+    for item in "${NEXT_STEPS[@]}"; do
+      n=$((n + 1))
+      say "  $n. $item"
+    done
+  fi
+  say ""
+  say "From now on: edit the config, then run \`rebuild\`."
 }
 
 main() {
