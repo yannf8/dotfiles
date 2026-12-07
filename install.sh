@@ -192,6 +192,30 @@ mac_has() {
   return 1
 }
 
+# fedora_repo ID URL: add a vendor's .repo file, unless a repo with that
+# id is already set up (dnf5 syntax: Fedora 41 and later)
+fedora_repo() {
+  local id=$1 url=$2
+  if grep -qsF "[$id]" /etc/yum.repos.d/*.repo; then return 0; fi
+  rpm -q dnf5-plugins >/dev/null 2>&1 || run sudo dnf install -y dnf5-plugins
+  run sudo dnf config-manager addrepo --from-repofile="$url"
+}
+
+# run_installer URL SHELL: download a vendor's install script, then run it
+# (from a file, so a cut-off download can't run half a script)
+run_installer() {
+  local url=$1 shell=$2 file rc=0
+  if (( DRY_RUN )); then
+    say "  would run: the installer from $url"
+    return 0
+  fi
+  file=$(mktemp)
+  curl -fsSL "$url" -o "$file" || { rm -f "$file"; return 1; }
+  "$shell" "$file" || rc=$?
+  rm -f "$file"
+  return "$rc"
+}
+
 gh_signed_in() { gh_cmd auth status >/dev/null 2>&1; }
 
 # Write TEXT to FILE unless it already says exactly that
@@ -753,6 +777,64 @@ first_switch() {
   HOME_MANAGER_BACKUP_EXT=$BACKUP_EXT "$out/activate"
 }
 
+tailscale_up() {
+  tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'
+}
+
+# Joins the user's own tailnet: they log in through the link tailscale prints
+setup_tailscale() {
+  step "Tailscale"
+  if [[ $OS == mac ]]; then
+    tailscale_mac
+    return
+  fi
+  if have tailscale; then
+    say "found tailscale $(tailscale version 2>/dev/null | head -n 1)"
+  else
+    confirm "Install Tailscale (a private network between your devices)?" y || return 0
+    if [[ $DISTRO == fedora ]]; then
+      fedora_repo tailscale-stable https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+      run sudo dnf install -y tailscale || { warn "Tailscale failed to install"; return 0; }
+    else
+      run_installer https://tailscale.com/install.sh sh || { warn "Tailscale failed to install"; return 0; }
+    fi
+    installed "Tailscale"
+  fi
+  if have systemctl && ! systemctl is-enabled --quiet tailscaled 2>/dev/null; then
+    run sudo systemctl enable --now tailscaled
+  fi
+  if tailscale_up; then
+    say "logged in"
+    return
+  fi
+  # --operator lets this user run tailscale without sudo from now on
+  local later="Tailscale: run \`sudo tailscale up --operator=$USER\` and open the link it prints"
+  if (( YES )); then
+    say "not logged in; skipped (it waits for you to open a link)"
+    next_step "$later"
+  elif confirm "Log in to Tailscale now? (it prints a link to open in a browser)" y; then
+    run sudo tailscale up --operator="$USER" || { warn "tailscale up failed"; next_step "$later"; }
+  else
+    next_step "$later"
+  fi
+}
+
+tailscale_mac() {
+  if mac_has Tailscale.app; then
+    say "found Tailscale.app"
+  else
+    confirm "Install Tailscale (a private network between your devices)?" y || return 0
+    brew_ready || return 0
+    run brew_cmd install --cask tailscale-app || { warn "brew install failed"; return 0; }
+    installed "Tailscale"
+  fi
+  if have tailscale && tailscale_up; then
+    say "logged in"
+  else
+    next_step "Tailscale: open it from Applications and sign in"
+  fi
+}
+
 login_shell() {
   if [[ $OS == mac ]]; then
     dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}'
@@ -840,6 +922,7 @@ main() {
   device_name
   save_target
   first_switch
+  setup_tailscale
   zsh_login_shell
   summary
 }
