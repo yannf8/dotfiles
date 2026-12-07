@@ -8,8 +8,9 @@
     nix-darwin.url = "github:nix-darwin/nix-darwin/master";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
 
-    # The fake mission-control dashboard, packaged in home/darwin/metric-x.nix
-    metric-x = { url = "github:yannf8/metric-x"; flake = false; };
+    # The fake mission-control dashboard (its own flake)
+    metric-x.url = "github:yannf8/metric-x";
+    metric-x.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = { self, nixpkgs, home-manager, nix-darwin, metric-x, ... }:
@@ -68,7 +69,8 @@
             home-manager.useUserPackages = true;
             # Existing files home-manager takes over are renamed, not overwritten
             home-manager.backupFileExtension = "before-home-manager";
-            home-manager.extraSpecialArgs = { inherit user metric-x; };
+            home-manager.extraSpecialArgs = { inherit user; };
+            nixpkgs.overlays = [ metric-x.overlays.default ];
             home-manager.users.${user}.imports = [
               self.homeModules.default
               self.homeModules.darwin
