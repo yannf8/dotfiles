@@ -200,6 +200,26 @@ detect_system() {
   esac
 }
 
+# Homebrew and a working git need the compilers and headers in here
+xcode_tools() {
+  [[ $OS == mac ]] || return 0
+  step "Xcode Command Line Tools"
+  if xcode-select -p >/dev/null 2>&1; then
+    say "found them in $(xcode-select -p)"
+    return
+  fi
+  if (( DRY_RUN )); then
+    say "  would run: xcode-select --install, then wait until they're installed"
+    installed "Xcode Command Line Tools"
+    return
+  fi
+  xcode-select --install >/dev/null 2>&1 || true
+  say "A window asks to install the Command Line Tools: click Install."
+  say "Waiting for it to finish (a few minutes)..."
+  until xcode-select -p >/dev/null 2>&1; do sleep 5; done
+  installed "Xcode Command Line Tools"
+}
+
 load_nix() {
   local profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
   if ! have nix && [[ -r $profile ]]; then
@@ -624,6 +644,7 @@ summary() {
 main() {
   parse_args ${1+"$@"}
   detect_system
+  xcode_tools
   ensure_nix
   ensure_homebrew
   find_repo
