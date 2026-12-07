@@ -25,7 +25,7 @@ Edit the config, then run `rebuild`. Flakes only see files that git tracks, so `
 
 | Path | What |
 |---|---|
-| `home/shared` | zsh, tmux, nvim, git, alacritty: every machine |
+| `home/shared` | zsh, tmux, nvim, git, alacritty, CLI tools (`cli.nix`): every machine |
 | `home/linux` | sway, waybar, mako, fuzzel |
 | `home/darwin` | Mac-only home bits |
 | `home/keys.nix` | Window-manager keys for sway and AeroSpace |
