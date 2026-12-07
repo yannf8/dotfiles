@@ -1,0 +1,6 @@
+# nix build output
+result
+result-*
+
+# machine-local files, in case one ends up in here
+*.local
