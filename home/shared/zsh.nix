@@ -23,11 +23,6 @@
     # setting EDITOR=nvim somewhere doesn't change line editing.
     defaultKeymap = "emacs";
 
-    # No Rust on the Mac yet, hence the check
-    envExtra = ''
-      [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-    '';
-
     initContent = lib.mkMerge [
       ''
         PROMPT='%F{cyan}%n@%m%f:%F{magenta}%~%f%# '

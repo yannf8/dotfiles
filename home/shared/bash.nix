@@ -3,9 +3,7 @@
 { lib, pkgs, ... }:
 let
   # QSYS_ROOTDIR: Quartus, installed on the Fedora laptop only
-  env = ''
-    [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-  '' + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+  env = lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
     export QSYS_ROOTDIR="$HOME/intelFPGA_lite/18.1/quartus/sopc_builder/bin"
   '';
 in
