@@ -1,0 +1,624 @@
+#!/usr/bin/env bash
+# install.sh: set up these dotfiles on macOS or Linux.
+#
+#   ./install.sh                  from a clone
+#   curl -fsSL https://raw.githubusercontent.com/yannf8/dotfiles/main/install.sh | bash
+#
+#   --yes       take every default without asking
+#   --dry-run   print what would be done and change nothing
+#
+# Safe to run again: each step checks what's already there and skips it.
+# Written for bash 3.2 too, since that is /bin/bash on macOS.
+set -euo pipefail
+
+REPO_URL=${DOTFILES_REPO:-https://github.com/yannf8/dotfiles.git}
+DEFAULT_DIR=$HOME/dotfiles
+BACKUP_EXT=before-home-manager
+NIX_FLAGS=(--extra-experimental-features "nix-command flakes")
+
+# What home/linux/*.nix runs, as "command:fedora-package"
+DESKTOP_NEEDS=(
+  sway:sway swaylock:swaylock waybar:waybar mako:mako fuzzel:fuzzel
+  alacritty:alacritty grimshot:grimshot brightnessctl:brightnessctl
+  pactl:pulseaudio-utils wpctl:wireplumber notify-send:libnotify
+  pavucontrol:pavucontrol wl-copy:wl-clipboard
+)
+DESKTOP_FONT_PKG=jetbrains-mono-fonts-all   # fuzzel's "JetBrains Mono"
+
+# Old locations the config replaces with a new path. git and tmux would
+# still read these on top of the new files.
+SUPERSEDED=(.gitconfig .tmux.conf)
+
+# Checked for old symlinks when the config can't be evaluated
+FALLBACK_PATHS=(
+  .zshrc .zshenv .zprofile .bashrc .bash_profile .profile .gitconfig
+  .tmux.conf .clangd .config/nvim .config/tmux .config/git .config/gh
+  .config/alacritty .config/fastfetch .config/sway .config/waybar
+  .config/mako .config/fuzzel
+)
+
+YES=0
+DRY_RUN=0
+OS=""            # mac | linux
+DISTRO=""
+ARCH=""
+DOTFILES=""
+REPO_READY=0
+TARGET=""
+GIT_NAME=""
+GIT_EMAIL=""
+USER=${USER:-$(id -un)}
+export USER
+
+# ---------------------------------------------------------------- output
+
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# ~/x instead of /home/me/x in messages
+# (via a variable: how a literal \~ in the replacement comes out varies by bash version)
+pretty() { local tilde='~'; printf '%s' "${1/#$HOME/$tilde}"; }
+
+# run CMD...: run it, or under --dry-run only print it
+run() {
+  if (( DRY_RUN )); then
+    local shown=("$@")
+    if [[ ${shown[0]} == git_cmd || ${shown[0]} == gh_cmd ]]; then
+      shown[0]=${shown[0]%_cmd}
+    fi
+    printf '  would run:'
+    printf ' %q' "${shown[@]}"
+    printf '\n'
+  else
+    "$@"
+  fi
+}
+
+# ---------------------------------------------------------------- questions
+# Answers come from /dev/tty, so they work under `curl ... | bash` too.
+
+# ask VAR "Question" DEFAULT: Enter keeps the default
+ask() {
+  local var=$1 prompt=$2 default=$3 answer=""
+  if (( YES )); then
+    say "$prompt [$default] $default"
+    answer=$default
+  else
+    read -r -p "$prompt [$default] " answer </dev/tty || answer=""
+    answer=${answer:-$default}
+  fi
+  printf -v "$var" '%s' "$answer"
+}
+
+# confirm "Question" y|n: true for yes
+confirm() {
+  local prompt=$1 default=$2 hint answer=""
+  if [[ $default == y ]]; then hint=Y/n; else hint=y/N; fi
+  if (( YES )); then
+    say "$prompt [$hint] $default"
+    answer=$default
+  else
+    read -r -p "$prompt [$hint] " answer </dev/tty || answer=""
+    answer=${answer:-$default}
+  fi
+  case $answer in
+    [Yy]*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# ---------------------------------------------------------------- helpers
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+nix_cmd() { nix "${NIX_FLAGS[@]}" "$@"; }
+
+# git, or Nix's if there is none (macOS's /usr/bin/git is only a stub
+# until the Command Line Tools are installed)
+git_cmd() {
+  if have git && { [[ $OS != mac ]] || xcode-select -p >/dev/null 2>&1; }; then
+    git "$@"
+  else
+    nix_cmd run nixpkgs#git -- "$@"
+  fi
+}
+
+gh_cmd() {
+  if have gh; then gh "$@"; else nix_cmd run nixpkgs#gh -- "$@"; fi
+}
+
+gh_signed_in() { gh_cmd auth status >/dev/null 2>&1; }
+
+# Write TEXT to FILE unless it already says exactly that
+write_file() {
+  local file=$1 text=$2
+  if [[ -f $file && "$(cat "$file")" == "$text" ]]; then
+    say "$(pretty "$file") is up to date"
+  elif (( DRY_RUN )); then
+    say "  would write $(pretty "$file"): $text"
+  else
+    mkdir -p "$(dirname "$file")"
+    printf '%s\n' "$text" >"$file"
+    say "wrote $(pretty "$file")"
+  fi
+}
+
+# ---------------------------------------------------------------- steps
+
+usage() {
+  sed -n '2,10s/^# \{0,1\}//p' "${BASH_SOURCE[0]:-}" 2>/dev/null ||
+    say "usage: install.sh [--yes] [--dry-run]"
+}
+
+parse_args() {
+  while (( $# )); do
+    case $1 in
+      -y|--yes) YES=1 ;;
+      -n|--dry-run) DRY_RUN=1 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "unknown option: $1 (try --help)" ;;
+    esac
+    shift
+  done
+  (( EUID != 0 )) || die "run this as your normal user; it uses sudo where needed"
+  if (( ! YES )) && ! { : </dev/tty; } 2>/dev/null; then
+    warn "no terminal to ask questions on, so taking every default (like --yes)"
+    YES=1
+  fi
+  if (( DRY_RUN )); then say "Dry run: nothing will be changed."; fi
+}
+
+detect_system() {
+  step "System"
+  ARCH=$(uname -m)
+  if [[ $ARCH == arm64 ]]; then ARCH=aarch64; fi   # macOS calls it arm64
+  case $(uname -s) in
+    Darwin)
+      OS=mac
+      DISTRO=macos
+      say "macOS $(sw_vers -productVersion) on $ARCH"
+      ;;
+    Linux)
+      OS=linux
+      # shellcheck disable=SC1091
+      DISTRO=$( . /etc/os-release 2>/dev/null && printf '%s' "${ID:-unknown}") || DISTRO=unknown
+      say "Linux ($DISTRO) on $ARCH"
+      case $ARCH in
+        x86_64|aarch64) ;;
+        *) die "no configuration for $ARCH (only x86_64 and aarch64)" ;;
+      esac
+      ;;
+    *) die "unsupported system: $(uname -s)" ;;
+  esac
+}
+
+load_nix() {
+  local profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+  if ! have nix && [[ -r $profile ]]; then
+    set +u
+    # shellcheck disable=SC1090
+    . "$profile"
+    set -u
+  fi
+}
+
+ensure_nix() {
+  step "Nix"
+  load_nix
+  if have nix; then
+    say "found $(nix --version)"
+    return
+  fi
+  confirm "Nix is not installed. Install it now (Determinate Systems installer, uses sudo)?" y ||
+    die "Nix is needed for everything else here"
+  if (( DRY_RUN )); then
+    say "  would run: the installer from https://install.determinate.systems/nix (install --no-confirm)"
+    return
+  fi
+  local installer
+  installer=$(mktemp)
+  curl --proto '=https' --tlsv1.2 -sSfL https://install.determinate.systems/nix -o "$installer"
+  # Already confirmed above, so the installer needn't ask again
+  sh "$installer" install --no-confirm
+  rm -f "$installer"
+  load_nix
+  have nix || die "Nix was installed but isn't on PATH; open a new terminal and run this again"
+}
+
+ensure_homebrew() {
+  [[ $OS == mac ]] || return 0
+  step "Homebrew"
+  if have brew || [[ -x /opt/homebrew/bin/brew || -x /usr/local/bin/brew ]]; then
+    say "found Homebrew"
+    return
+  fi
+  confirm "Homebrew is not installed (nix-darwin uses it for a few apps). Install it now?" y || {
+    warn "skipped; the switch will fail if the config lists Homebrew apps"
+    return
+  }
+  if (( DRY_RUN )); then
+    say "  would run: the installer from https://github.com/Homebrew/install"
+    return
+  fi
+  local installer
+  installer=$(mktemp)
+  curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer"
+  sudo -v                 # ask for the password here, then let it run unattended
+  NONINTERACTIVE=1 /bin/bash "$installer"
+  rm -f "$installer"
+}
+
+same_repo() {
+  local a=${1%.git} b=${2%.git}
+  [[ ${a##*[:/]github.com[:/]} == "${b##*[:/]github.com[:/]}" ]]
+}
+
+find_repo() {
+  step "Dotfiles repo"
+  # Run from a clone: use it where it is
+  local src=${BASH_SOURCE[0]:-}
+  if [[ -n $src && -f $src ]]; then
+    local dir
+    dir=$(cd "$(dirname "$src")" && pwd)
+    if [[ -f $dir/flake.nix ]]; then
+      DOTFILES=$dir
+      REPO_READY=1
+      say "using $(pretty "$DOTFILES")"
+      if [[ $DOTFILES != "$DEFAULT_DIR" ]]; then
+        warn "rebuild looks in ~/dotfiles; move the clone there or add 'export DOTFILES=$DOTFILES' to ~/.zshrc.local"
+      fi
+      return
+    fi
+  fi
+
+  # Piped from curl: clone to ~/dotfiles, or reuse an earlier clone
+  DOTFILES=$DEFAULT_DIR
+  if [[ -d $DOTFILES/.git ]]; then
+    local url
+    url=$(git_cmd -C "$DOTFILES" remote get-url origin 2>/dev/null || true)
+    same_repo "$url" "$REPO_URL" ||
+      die "$(pretty "$DOTFILES") is another repo ($url). Move it away and run this again."
+    REPO_READY=1
+    say "using the existing clone in $(pretty "$DOTFILES")"
+  elif [[ -e $DOTFILES ]]; then
+    die "$(pretty "$DOTFILES") exists but isn't a git clone. Move it away and run this again."
+  else
+    run git_cmd clone "$REPO_URL" "$DOTFILES"
+    (( DRY_RUN )) || REPO_READY=1
+  fi
+}
+
+choose_desktop() {
+  if [[ $OS == mac ]]; then
+    TARGET=mac
+    return
+  fi
+  step "Desktop"
+  local default=n
+  if have sway || [[ $DISTRO == fedora ]]; then default=y; fi
+  if confirm "Set up the sway desktop (sway, waybar, mako, fuzzel)?" "$default"; then
+    TARGET=$ARCH-linux-desktop
+    desktop_packages
+  else
+    TARGET=$ARCH-linux
+  fi
+  say "configuration: $TARGET"
+}
+
+# The desktop apps come from the distro (they need its GPU drivers and PAM);
+# the config only writes their settings
+desktop_packages() {
+  local pair cmd pkg missing_cmds=() missing_pkgs=()
+  for pair in "${DESKTOP_NEEDS[@]}"; do
+    cmd=${pair%%:*}
+    pkg=${pair#*:}
+    if ! have "$cmd"; then
+      missing_cmds+=("$cmd")
+      missing_pkgs+=("$pkg")
+    fi
+  done
+  if [[ $DISTRO == fedora ]] && ! rpm -q "$DESKTOP_FONT_PKG" >/dev/null 2>&1; then
+    missing_pkgs+=("$DESKTOP_FONT_PKG")
+  fi
+
+  if (( ${#missing_pkgs[@]} == 0 )); then
+    say "all desktop apps are installed"
+  elif [[ $DISTRO == fedora ]]; then
+    say "missing: ${missing_pkgs[*]}"
+    if confirm "Install them with dnf?" y; then
+      run sudo dnf install -y "${missing_pkgs[@]}"
+    fi
+  else
+    say "Install these with your package manager (the config expects them):"
+    say "  ${missing_cmds[*]:-} (and the JetBrains Mono font)"
+  fi
+}
+
+# Paths in $HOME the configuration writes, one per line
+managed_paths() {
+  local attr list=""
+  if [[ $OS == mac ]]; then
+    attr="darwinConfigurations.mac.config.home-manager.users.${SUDO_USER:-$USER}.home.file"
+  else
+    attr="homeConfigurations.$TARGET.config.home.file"
+  fi
+  if (( REPO_READY )); then
+    list=$(nix_cmd eval --impure --raw "$DOTFILES#$attr" --apply \
+      'fs: builtins.concatStringsSep "\n" (map (f: f.target) (builtins.filter (f: f.enable) (builtins.attrValues fs)))' \
+      2>/dev/null) || list=""
+  fi
+  if [[ -n $list ]]; then
+    printf '%s\n' "$list"
+  else
+    printf '%s\n' "${FALLBACK_PATHS[@]}"
+  fi
+}
+
+# Symlinks on the way to each managed path that don't point into the Nix
+# store: stow-style links. home-manager backs up plain files, but it would
+# write straight through a linked directory into whatever it points at.
+old_links() {
+  local rel path part found=""
+  while IFS= read -r rel; do
+    rel=${rel#./}
+    rel=${rel#"$HOME"/}
+    [[ -n $rel ]] || continue
+    path=$HOME
+    while IFS= read -r part; do
+      [[ -n $part ]] || continue
+      path=$path/$part
+      if [[ -L $path ]]; then
+        case $(readlink "$path") in
+          /nix/store/*) ;;
+          *) printf '%s\n' "$found" | grep -Fxq "$path" || found=$found$path$'\n' ;;
+        esac
+        break
+      fi
+      [[ -e $path ]] || break
+    done < <(printf '%s\n' "$rel" | tr '/' '\n')
+  done < <(managed_paths; printf '%s\n' "${SUPERSEDED[@]}")
+  printf '%s' "$found"
+}
+
+remove_old_links() {
+  step "Old dotfiles"
+  local links link keep=() remove=()
+  links=$(old_links)
+  if [[ -z $links ]]; then
+    say "no old symlinks in the way"
+    return
+  fi
+  while IFS= read -r link; do
+    [[ -n $link ]] || continue
+    case $link in
+      "$HOME/.config"|"$HOME/.local"|"$HOME/.local/share"|"$HOME/.cache") keep+=("$link") ;;
+      *) remove+=("$link") ;;
+    esac
+  done <<<"$links"
+
+  if (( ${#keep[@]} )); then
+    for link in "${keep[@]}"; do
+      warn "$(pretty "$link") is a symlink to $(readlink "$link"); not touching it, but files will be written through it"
+    done
+  fi
+  (( ${#remove[@]} )) || return 0
+
+  say "These are symlinks from an earlier setup (stow or similar):"
+  for link in "${remove[@]}"; do
+    say "  $(pretty "$link") -> $(readlink "$link")"
+  done
+  if confirm "Remove these links? (only the links; what they point to stays)" y; then
+    for link in "${remove[@]}"; do
+      run rm "$link"
+    done
+  else
+    warn "kept; home-manager will write through the linked directories"
+  fi
+}
+
+# Plain files at the old locations: git and tmux would still read them
+move_superseded() {
+  local rel file
+  for rel in "${SUPERSEDED[@]}"; do
+    file=$HOME/$rel
+    [[ -f $file && ! -L $file ]] || continue
+    say "$(pretty "$file") is replaced by the new config but would still be read"
+    if confirm "Rename it to $(pretty "$file").$BACKUP_EXT?" y; then
+      run mv "$file" "$file.$BACKUP_EXT"
+    fi
+  done
+}
+
+github_login() {
+  step "GitHub"
+  if gh_signed_in; then
+    say "gh is signed in"
+    return
+  fi
+  if (( YES )); then
+    say "gh is not signed in; skipped (it asks its own questions). Later: gh auth login"
+    return
+  fi
+  if confirm "Sign in to GitHub with gh? (git push over https, and your name and email below)" y; then
+    if (( DRY_RUN )); then
+      run gh auth login --git-protocol https
+    else
+      gh_cmd auth login --git-protocol https </dev/tty || warn "gh auth login failed; carrying on"
+    fi
+  fi
+}
+
+git_identity() {
+  step "Git name and email"
+  local file=$HOME/.config/git/config.local name="" email="" login="" id="" ghname=""
+  # 1. an earlier run   2. GitHub   3. the git config already there
+  if [[ -f $file ]]; then
+    name=$(git_cmd config -f "$file" user.name 2>/dev/null || true)
+    email=$(git_cmd config -f "$file" user.email 2>/dev/null || true)
+  fi
+  if [[ -z $name || -z $email ]] && gh_signed_in; then
+    IFS=$'\t' read -r login id ghname < <(
+      gh_cmd api user --jq '[.login, (.id|tostring), (.name // "")] | @tsv' 2>/dev/null || true
+    ) || true
+    if [[ -n $login ]]; then
+      [[ -n $name ]] || name=${ghname:-$login}
+      [[ -n $email ]] || email=$id+$login@users.noreply.github.com
+    fi
+  fi
+  [[ -n $name ]] || name=$(git_cmd config --global user.name 2>/dev/null || true)
+  [[ -n $email ]] || email=$(git_cmd config --global user.email 2>/dev/null || true)
+
+  ask GIT_NAME "Your name for git commits" "$name"
+  ask GIT_EMAIL "Your email for git commits" "$email"
+  if [[ -z $GIT_NAME || -z $GIT_EMAIL ]]; then
+    warn "no name or email; skipped. Set them later in $(pretty "$file")"
+    return
+  fi
+
+  local cur_name cur_email
+  cur_name=$(git_cmd config -f "$file" user.name 2>/dev/null || true)
+  cur_email=$(git_cmd config -f "$file" user.email 2>/dev/null || true)
+  if [[ $cur_name == "$GIT_NAME" && $cur_email == "$GIT_EMAIL" ]]; then
+    say "$(pretty "$file") is up to date"
+    return
+  fi
+  (( DRY_RUN )) || mkdir -p "$(dirname "$file")"
+  run git_cmd config -f "$file" user.name "$GIT_NAME"
+  run git_cmd config -f "$file" user.email "$GIT_EMAIL"
+}
+
+device_name() {
+  step "Device name"
+  local current new
+  if [[ $OS == mac ]]; then
+    current=$(scutil --get ComputerName 2>/dev/null || hostname)
+  else
+    current=$(hostnamectl hostname 2>/dev/null || uname -n)
+  fi
+  ask new "Name for this computer" "$current"
+  if [[ $new == "$current" ]]; then
+    say "unchanged"
+    return
+  fi
+  if [[ $OS == mac ]]; then
+    # LocalHostName (name.local) allows only letters, digits and hyphens
+    local host
+    host=$(printf '%s' "$new" | tr -c 'A-Za-z0-9-' '-')
+    run sudo scutil --set ComputerName "$new"
+    run sudo scutil --set LocalHostName "$host"
+    run sudo scutil --set HostName "$host"
+  elif have hostnamectl; then
+    run sudo hostnamectl set-hostname "$new"
+  else
+    warn "no hostnamectl here; set the hostname yourself"
+  fi
+}
+
+save_target() {
+  step "Configuration"
+  write_file "$HOME/.config/dotfiles/target" "$TARGET"
+}
+
+first_switch() {
+  step "Apply the configuration"
+  if (( ! REPO_READY )) && (( ! DRY_RUN )); then
+    die "no repo in $(pretty "$DOTFILES")"
+  fi
+  if [[ $OS == mac ]]; then
+    if (( REPO_READY )) &&
+      [[ $(nix_cmd eval --impure "$DOTFILES#darwinConfigurations" --apply 'c: c ? mac' 2>/dev/null) != true ]]; then
+      die "$(pretty "$DOTFILES") has no darwinConfigurations.mac yet"
+    fi
+    run sudo "$(command -v nix)" "${NIX_FLAGS[@]}" run nix-darwin -- switch --impure --flake "$DOTFILES#mac"
+    return
+  fi
+
+  local installable="$DOTFILES#homeConfigurations.$TARGET.activationPackage" out
+  if (( DRY_RUN )); then
+    run nix build --impure --no-link --print-out-paths "$installable"
+    say "  would run: HOME_MANAGER_BACKUP_EXT=$BACKUP_EXT <result>/activate"
+    return
+  fi
+  say "building $TARGET (the first time downloads a lot)..."
+  out=$(nix_cmd build --impure --no-link --print-out-paths "$installable")
+  # Files in the way are renamed to *.before-home-manager, not overwritten
+  HOME_MANAGER_BACKUP_EXT=$BACKUP_EXT "$out/activate"
+}
+
+login_shell() {
+  if [[ $OS == mac ]]; then
+    dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}'
+  else
+    getent passwd "$USER" | cut -d: -f7
+  fi
+}
+
+zsh_login_shell() {
+  step "Login shell"
+  local current zsh
+  current=$(login_shell || true)
+  if [[ $current == */zsh ]]; then
+    say "already zsh"
+    return
+  fi
+  # The system's zsh: the config writes zsh's startup files but doesn't install it
+  if [[ $OS == mac ]]; then
+    zsh=/bin/zsh
+  else
+    zsh=$(command -v zsh || true)
+    if [[ -z $zsh && $DISTRO == fedora ]] && confirm "zsh isn't installed. Install it with dnf?" y; then
+      run sudo dnf install -y zsh
+      zsh=/usr/bin/zsh
+    fi
+    if [[ -z $zsh ]]; then
+      say "zsh isn't installed; install it with your package manager to use the zsh config"
+      return
+    fi
+  fi
+  if confirm "Make zsh your login shell (now ${current:-unknown})?" y; then
+    if [[ $OS == mac ]]; then
+      run chsh -s "$zsh"
+    else
+      run sudo usermod --shell "$zsh" "$USER"
+    fi
+  fi
+}
+
+summary() {
+  step "Done"
+  if (( DRY_RUN )); then
+    say "Dry run: nothing was changed."
+    return
+  fi
+  say "  repo:           $(pretty "$DOTFILES")"
+  say "  configuration:  $TARGET"
+  [[ -z $GIT_NAME ]] || say "  git:            $GIT_NAME <$GIT_EMAIL>"
+  say ""
+  say "Open a new terminal to load it. From now on: edit, then run \`rebuild\`."
+}
+
+main() {
+  parse_args ${1+"$@"}
+  detect_system
+  ensure_nix
+  ensure_homebrew
+  find_repo
+  choose_desktop
+  # Before anything writes into ~/.config, so nothing lands in an old repo
+  remove_old_links
+  move_superseded
+  github_login
+  git_identity
+  device_name
+  save_target
+  first_switch
+  zsh_login_shell
+  summary
+}
+
+# Sourcing the file (for tests) defines the functions without running them
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
+  main ${1+"$@"}   # bash 3.2 with set -u: "$@" alone fails when there are no arguments
+fi
