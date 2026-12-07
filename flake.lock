@@ -20,6 +20,22 @@
         "type": "github"
       }
     },
+    "metric-x": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796679511,
+        "narHash": "sha256-dwFuW3TwLzsXxSdPvHSAGHs4UxxTpQVwS7CH7kmWHUs=",
+        "owner": "yannf8",
+        "repo": "metric-x",
+        "rev": "de68440be73f6f539e46939922ab9fe94ab3d152",
+        "type": "github"
+      },
+      "original": {
+        "owner": "yannf8",
+        "repo": "metric-x",
+        "type": "github"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -60,6 +76,7 @@
     "root": {
       "inputs": {
         "home-manager": "home-manager",
+        "metric-x": "metric-x",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs"
       }

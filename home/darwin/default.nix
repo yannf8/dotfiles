@@ -1,5 +1,5 @@
 # Mac-only home-manager bits, on top of homeModules.default
-{ pkgs, ... }:
+{ pkgs, metric-x, ... }:
 {
   home.stateVersion = "25.11";
 
@@ -24,5 +24,8 @@
     (pkgs.writeScriptBin "rainbowpls" (builtins.replaceStrings
       [ "#!/usr/bin/env python3" ] [ "#!${pkgs.python3}/bin/python3" ]
       (builtins.readFile ./scripts/rainbowpls.py)))
+
+    # `metric-x`: the fake mission-control dashboard
+    (pkgs.callPackage ./metric-x.nix { src = metric-x; })
   ];
 }

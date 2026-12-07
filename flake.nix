@@ -7,9 +7,12 @@
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
     nix-darwin.url = "github:nix-darwin/nix-darwin/master";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
+
+    # The fake mission-control dashboard, packaged in home/darwin/metric-x.nix
+    metric-x = { url = "github:yannf8/metric-x"; flake = false; };
   };
 
-  outputs = { self, nixpkgs, home-manager, nix-darwin, ... }:
+  outputs = { self, nixpkgs, home-manager, nix-darwin, metric-x, ... }:
     let
       # Whoever runs `rebuild`, so the same config works for any username.
       # Needs --impure (rebuild passes it); under sudo, the user who ran sudo.
@@ -65,7 +68,7 @@
             home-manager.useUserPackages = true;
             # Existing files home-manager takes over are renamed, not overwritten
             home-manager.backupFileExtension = "before-home-manager";
-            home-manager.extraSpecialArgs = { inherit user; };
+            home-manager.extraSpecialArgs = { inherit user metric-x; };
             home-manager.users.${user}.imports = [
               self.homeModules.default
               self.homeModules.darwin
