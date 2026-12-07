@@ -25,6 +25,28 @@ DESKTOP_NEEDS=(
 )
 DESKTOP_FONT_PKG=jetbrains-mono-fonts-all   # fuzzel's "JetBrains Mono"
 
+# What nvim's config needs from the system rather than Nix (big, or tied
+# to the OS; home/shared/nvim.nix says which plugin uses what)
+FEDORA_DEV_PKGS=(
+  gcc gcc-c++ make gdb clang-tools-extra       # plugin builds, parsers, clangd
+  git curl unzip openssh-clients wl-clipboard  # vim.pack, Mason, live-share, clipboard
+  zathura zathura-pdf-mupdf                    # PDF viewer for vimtex and markdown-pdf
+  latexmk texlive-scheme-basic texlive-xetex
+  texlive-collection-latexrecommended texlive-collection-fontsrecommended
+  # LaTeX packages pandoc's PDF template loads
+  texlive-framed texlive-upquote texlive-ulem texlive-soul texlive-multirow
+  texlive-wrapfig texlive-titling texlive-needspace texlive-adjustbox
+  texlive-csquotes texlive-threeparttable texlive-selnolig
+  liberation-sans-fonts adwaita-mono-fonts     # markdown-pdf's default fonts
+)
+# The same LaTeX packages for BasicTeX's tlmgr (which doesn't pull in
+# adjustbox's collectbox by itself)
+MAC_TEX_PKGS=(
+  latexmk framed upquote ulem soul multirow wrapfig titling needspace
+  adjustbox collectbox csquotes threeparttable selnolig
+)
+MAC_TLMGR=/Library/TeX/texbin/tlmgr
+
 # Old locations the config replaces with a new path. git and tmux would
 # still read these on top of the new files.
 SUPERSEDED=(.gitconfig .tmux.conf)
@@ -134,6 +156,40 @@ git_cmd() {
 
 gh_cmd() {
   if have gh; then gh "$@"; else nix_cmd run nixpkgs#gh -- "$@"; fi
+}
+
+brew_path() {
+  local b
+  for b in "$(command -v brew 2>/dev/null || true)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [[ -n $b && -x $b ]]; then printf '%s' "$b"; return 0; fi
+  done
+  return 1
+}
+
+# brew, also right after its installer ran (it isn't on PATH until a new shell)
+brew_cmd() {
+  local b
+  b=$(brew_path) || die "Homebrew isn't installed"
+  "$b" "$@"
+}
+
+# brew_ready: brew is there (or would be, in a dry run); warns if not
+brew_ready() {
+  if brew_path >/dev/null || (( DRY_RUN )); then return 0; fi
+  warn "Homebrew isn't installed, so this is skipped"
+  return 1
+}
+
+# mac_has PATH...: one of these exists, in /Applications, ~/Applications,
+# ~/Library/Fonts or /Library/Fonts
+mac_has() {
+  local f dir
+  for f in "$@"; do
+    for dir in /Applications "$HOME/Applications" "$HOME/Library/Fonts" /Library/Fonts; do
+      [[ -e $dir/$f ]] && return 0
+    done
+  done
+  return 1
 }
 
 gh_signed_in() { gh_cmd auth status >/dev/null 2>&1; }
@@ -392,6 +448,97 @@ desktop_packages() {
   else
     say "Install these with your package manager (the config expects them):"
     say "  ${missing_cmds[*]:-} (and the JetBrains Mono font)"
+  fi
+}
+
+# Compilers, clangd, TeX and a PDF viewer: what nvim's plugins shell out to
+dev_tools() {
+  step "Developer tools"
+  if [[ $DISTRO == fedora ]]; then
+    dev_tools_fedora
+  elif [[ $OS == mac ]]; then
+    dev_tools_mac
+  else
+    say "Install these with your package manager (nvim uses them):"
+    say "  a C/C++ compiler, make, gdb, clangd, unzip, wl-clipboard, zathura,"
+    say "  and TeX Live with latexmk and xelatex"
+  fi
+  mermaid_cli
+}
+
+dev_tools_fedora() {
+  local pkg missing=()
+  for pkg in "${FEDORA_DEV_PKGS[@]}"; do
+    rpm -q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  if (( ${#missing[@]} == 0 )); then
+    say "all installed"
+  else
+    say "missing: ${missing[*]}"
+    if confirm "Install the compilers, clangd, TeX and PDF viewer nvim uses (dnf)?" y; then
+      run sudo dnf install -y "${missing[@]}"
+      installed "developer tools: ${#missing[@]} packages (compilers, clangd, TeX, zathura)"
+    fi
+  fi
+  # Fedora's texlive doesn't always build the font maps; without them every
+  # PDF falls back to slow, blurry bitmap fonts
+  if have kpsewhich && ! kpsewhich pdftex.map >/dev/null 2>&1; then
+    run sudo updmap-sys
+  fi
+}
+
+# The compilers and clangd came with the Command Line Tools
+dev_tools_mac() {
+  local casks=() tex=() pkg have_pkgs=""
+  [[ -x $MAC_TLMGR ]] || casks+=(basictex)
+  mac_has Skim.app || casks+=(skim)
+  mac_has LiberationSans-Regular.ttf || casks+=(font-liberation)
+  mac_has AdwaitaMono-Regular.ttf || casks+=(font-adwaita)
+  if (( ${#casks[@]} )); then
+    say "missing: ${casks[*]}"
+    if confirm "Install TeX (BasicTeX), the Skim PDF viewer and markdown-pdf's fonts (Homebrew)?" y && brew_ready; then
+      if run brew_cmd install --cask "${casks[@]}"; then
+        installed "${casks[*]} (Homebrew casks)"
+      else
+        warn "brew install failed; carrying on"
+      fi
+    fi
+  else
+    say "TeX, Skim and the fonts are installed"
+  fi
+
+  [[ -x $MAC_TLMGR ]] || (( DRY_RUN )) || return 0
+  if [[ -x $MAC_TLMGR ]]; then
+    have_pkgs=$("$MAC_TLMGR" info --only-installed --data name 2>/dev/null || true)
+  fi
+  for pkg in "${MAC_TEX_PKGS[@]}"; do
+    printf '%s\n' "$have_pkgs" | grep -Fxq "$pkg" || tex+=("$pkg")
+  done
+  (( ${#tex[@]} )) || return 0
+  say "LaTeX packages missing: ${tex[*]}"
+  if confirm "Install them with tlmgr?" y; then
+    # BasicTeX's tlmgr refuses to install until it has updated itself
+    run sudo "$MAC_TLMGR" update --self || true
+    if run sudo "$MAC_TLMGR" install "${tex[@]}"; then
+      installed "LaTeX packages: ${tex[*]}"
+    else
+      warn "tlmgr install failed; carrying on"
+    fi
+  fi
+}
+
+# mmdc renders ```mermaid fences in markdown PDFs. Through Nix's node (the
+# config's own), into ~/.local, which is on PATH.
+mermaid_cli() {
+  if have mmdc || [[ -x $HOME/.local/bin/mmdc ]]; then
+    say "mermaid-cli is installed"
+    return
+  fi
+  confirm "Install mermaid-cli for diagrams in markdown PDFs? (npm; it downloads a Chromium)" n || return 0
+  if run nix_cmd shell nixpkgs#nodejs -c npm install -g --prefix "$HOME/.local" @mermaid-js/mermaid-cli; then
+    installed "mermaid-cli (mmdc)"
+  else
+    warn "mermaid-cli failed to install; markdown PDFs show diagrams as code"
   fi
 }
 
@@ -683,6 +830,7 @@ main() {
   ensure_nix
   ensure_homebrew
   find_repo
+  dev_tools
   choose_desktop
   # Before anything writes into ~/.config, so nothing lands in an old repo
   remove_old_links
