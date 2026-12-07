@@ -6,6 +6,10 @@ let
   # The keybinding table shared with sway, so both machines keep the same keys
   keys = import ../../home/keys.nix;
 
+  determinateNix =
+    builtins ? currentSystem   # only defined in --impure evaluation
+    && builtins.pathExists "/usr/local/bin/determinate-nixd";
+
   # Sway key names to AeroSpace's: "Shift+q" -> "shift-q", "Return" -> "enter"
   key = k: lib.toLower (builtins.replaceStrings [ "+" "Return" ] [ "-" "enter" ] k);
 
@@ -63,7 +67,15 @@ in
   imports = [ ./menubar.nix ];   # the study timer's book in the menu bar (SwiftBar)
 
   nixpkgs.hostPlatform = "aarch64-darwin";
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  # Determinate Nix (what install.sh installs) runs its own daemon, and
+  # nix-darwin refuses to switch unless it keeps its hands off. An older
+  # upstream install is still managed here. Detection needs --impure, which
+  # rebuild always passes.
+  nix.enable = !determinateNix;
+  nix.settings = lib.mkIf (!determinateNix) {
+    experimental-features = [ "nix-command" "flakes" ];
+  };
 
   # The device name is set once by install.sh (scutil), not here
 
