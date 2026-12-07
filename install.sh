@@ -835,6 +835,21 @@ tailscale_mac() {
   fi
 }
 
+claude_code() {
+  step "Claude Code"
+  if have claude || [[ -x $HOME/.local/bin/claude ]]; then
+    say "found claude"
+    return
+  fi
+  confirm "Install Claude Code (Anthropic's native installer, into ~/.local/bin)?" y || return 0
+  if run_installer https://claude.ai/install.sh bash; then
+    installed "Claude Code"
+    next_step "Run \`claude\` to sign in to Claude Code"
+  else
+    warn "Claude Code failed to install"
+  fi
+}
+
 login_shell() {
   if [[ $OS == mac ]]; then
     dscl . -read "/Users/$USER" UserShell 2>/dev/null | awk '{print $2}'
@@ -923,6 +938,7 @@ main() {
   save_target
   first_switch
   setup_tailscale
+  claude_code
   zsh_login_shell
   summary
 }
