@@ -47,6 +47,7 @@ REPO_READY=0
 TARGET=""
 GIT_NAME=""
 GIT_EMAIL=""
+SUDO_KEEPALIVE_PID=""
 INSTALLED=()     # for the summary
 NEXT_STEPS=()
 USER=${USER:-$(id -un)}
@@ -218,6 +219,29 @@ xcode_tools() {
   say "Waiting for it to finish (a few minutes)..."
   until xcode-select -p >/dev/null 2>&1; do sleep 5; done
   installed "Xcode Command Line Tools"
+}
+
+stop_sudo_keepalive() {
+  if [[ -n $SUDO_KEEPALIVE_PID ]]; then kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true; fi
+}
+
+# One password prompt for the whole run. sudo forgets it after a few
+# minutes and the first Nix build takes longer, so refresh it until we exit.
+sudo_once() {
+  step "Administrator rights"
+  if (( DRY_RUN )); then
+    say "  would run: sudo -v, and keep it fresh in the background until the end"
+    return
+  fi
+  say "Some steps install system software, so sudo asks for your password once, here."
+  sudo -v || die "this needs sudo (an administrator account)"
+  # Stops by itself if this script is gone or sudo stops accepting -n
+  while sleep 50; do
+    kill -0 "$$" 2>/dev/null || exit 0
+    sudo -n -v 2>/dev/null || exit 0
+  done >/dev/null 2>&1 &
+  SUDO_KEEPALIVE_PID=$!
+  trap stop_sudo_keepalive EXIT
 }
 
 load_nix() {
@@ -645,6 +669,7 @@ main() {
   parse_args ${1+"$@"}
   detect_system
   xcode_tools
+  sudo_once
   ensure_nix
   ensure_homebrew
   find_repo
