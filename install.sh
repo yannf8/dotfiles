@@ -244,6 +244,15 @@ sudo_once() {
   trap stop_sudo_keepalive EXIT
 }
 
+# Meant for a fresh install, where the packages are months old
+system_update() {
+  [[ $DISTRO == fedora ]] || return 0
+  step "System update"
+  if confirm "Update the system first (dnf upgrade --refresh)?" y; then
+    run sudo dnf upgrade --refresh -y
+  fi
+}
+
 load_nix() {
   local profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
   if ! have nix && [[ -r $profile ]]; then
@@ -670,6 +679,7 @@ main() {
   detect_system
   xcode_tools
   sudo_once
+  system_update
   ensure_nix
   ensure_homebrew
   find_repo
