@@ -8,12 +8,17 @@
     nix-darwin.url = "github:nix-darwin/nix-darwin/master";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
 
+    # Neovim configured in Nix (home/shared/nvim.nix). No nixpkgs.follows:
+    # nixvim builds Neovim and its plugins from the nixpkgs it was tested
+    # against (it warns if you override it).
+    nixvim.url = "github:nix-community/nixvim";
+
     # The fake mission-control dashboard (its own flake)
     metric-x.url = "github:yannf8/metric-x";
     metric-x.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, home-manager, nix-darwin, metric-x, ... }:
+  outputs = { self, nixpkgs, home-manager, nix-darwin, nixvim, metric-x, ... }:
     let
       # Whoever runs `rebuild`, so the same config works for any username.
       # Needs --impure (rebuild passes it); under sudo, the user who ran sudo.
@@ -39,7 +44,9 @@
     in
     {
       # Every machine: shell, editor, terminal, tmux, git
-      homeModules.default = ./home/shared;
+      homeModules.default = {
+        imports = [ ./home/shared nixvim.homeModules.nixvim ];
+      };
 
       # Linux desktop: sway, waybar, mako, fuzzel
       homeModules.linux = ./home/linux;

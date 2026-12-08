@@ -33,7 +33,7 @@ in
     (python3Packages.toPythonApplication python3Packages.weasyprint)
 
     # Rust: rustup's cargo, rustc, rustfmt etc. proxies, with toolchains in
-    # ~/.rustup as before. nvim's rust-analyzer comes from Mason.
+    # ~/.rustup as before. nvim's rust-analyzer comes from nixvim.
     rustup
 
     # terminal toys, installed on purpose (all tiny)

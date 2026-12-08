@@ -93,7 +93,7 @@ in
     ];
   };
 
-  # Font used by alacritty and nvim (vim.g.have_nerd_font = true)
+  # Font used by alacritty and nvim (have_nerd_font = true)
   fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
 
   security.pam.services.sudo_local.touchIdAuth = true;

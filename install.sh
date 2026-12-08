@@ -28,8 +28,8 @@ DESKTOP_FONT_PKG=jetbrains-mono-fonts-all   # fuzzel's "JetBrains Mono"
 # What nvim's config needs from the system rather than Nix (big, or tied
 # to the OS; home/shared/nvim.nix says which plugin uses what)
 FEDORA_DEV_PKGS=(
-  gcc gcc-c++ make gdb clang-tools-extra       # plugin builds, parsers, clangd
-  git curl unzip openssh-clients wl-clipboard  # vim.pack, Mason, live-share, clipboard
+  gcc gcc-c++ make gdb clang-tools-extra       # C/C++ builds, clangd
+  git curl unzip openssh-clients wl-clipboard  # git, live-share, clipboard
   zathura zathura-pdf-mupdf                    # PDF viewer for vimtex and markdown-pdf
   latexmk texlive-scheme-basic texlive-xetex
   texlive-collection-latexrecommended texlive-collection-fontsrecommended
