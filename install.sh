@@ -53,8 +53,6 @@ YUM_REPOS=/etc/yum.repos.d
 #   already there (any install method) | macOS cask | macOS app
 # Fedora prefers the distro or the vendor's own rpm repo, else Flathub.
 APPS=(
-  "Brave|dnf:brave-browser:brave|brave-browser|brave-browser|Brave Browser.app"
-  "Zen browser|flatpak:app.zen_browser.zen|zen|zen|Zen.app"
   "VS Code|dnf:code:vscode|code|visual-studio-code|Visual Studio Code.app"
   "Spotify|flatpak:com.spotify.Client|spotify|spotify|Spotify.app"
   "Steam|dnf:steam:rpmfusion|steam|steam|Steam.app"
@@ -62,10 +60,7 @@ APPS=(
   "Zoom|flatpak:us.zoom.Zoom|zoom|zoom|zoom.us.app"
   "KiCad|dnf:kicad|kicad|kicad|KiCad"
   "Parsec|flatpak:com.parsecgaming.parsec|parsecd|parsec|Parsec.app"
-  "Proton VPN|flatpak:com.protonvpn.www|protonvpn-app|protonvpn|ProtonVPN.app"
   "Cloudflare WARP|dnf:cloudflare-warp:warp|warp-cli|cloudflare-warp|Cloudflare WARP.app"
-  "Logseq|flatpak:com.logseq.Logseq||logseq|Logseq.app"
-  "calibre|dnf:calibre|calibre|calibre|calibre.app"
 )
 # Microsoft publishes no .repo file, only this text (code.visualstudio.com)
 VSCODE_REPO='[code]
@@ -1016,7 +1011,6 @@ apps_fedora_repo() {
         "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$v.noarch.rpm" \
         "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$v.noarch.rpm"
       ;;
-    brave) fedora_repo brave-browser https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo ;;
     warp) fedora_repo cloudflare-warp-stable https://pkg.cloudflareclient.com/cloudflare-warp-ascii.repo ;;
     vscode)
       grep -qsF "[code]" "$YUM_REPOS"/*.repo && return 0
