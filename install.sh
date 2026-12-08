@@ -53,25 +53,13 @@ YUM_REPOS=/etc/yum.repos.d
 #   already there (any install method) | macOS cask | macOS app
 # Fedora prefers the distro or the vendor's own rpm repo, else Flathub.
 APPS=(
-  "VS Code|dnf:code:vscode|code|visual-studio-code|Visual Studio Code.app"
   "Spotify|flatpak:com.spotify.Client|spotify|spotify|Spotify.app"
-  "Steam|dnf:steam:rpmfusion|steam|steam|Steam.app"
   "Thunderbird|dnf:thunderbird|thunderbird|thunderbird|Thunderbird.app"
   "Zoom|flatpak:us.zoom.Zoom|zoom|zoom|zoom.us.app"
   "KiCad|dnf:kicad|kicad|kicad|KiCad"
   "Parsec|flatpak:com.parsecgaming.parsec|parsecd|parsec|Parsec.app"
   "Cloudflare WARP|dnf:cloudflare-warp:warp|warp-cli|cloudflare-warp|Cloudflare WARP.app"
 )
-# Microsoft publishes no .repo file, only this text (code.visualstudio.com)
-VSCODE_REPO='[code]
-name=Visual Studio Code
-baseurl=https://packages.microsoft.com/yumrepos/vscode
-enabled=1
-autorefresh=1
-type=rpm-md
-gpgcheck=1
-gpgkey=https://packages.microsoft.com/keys/microsoft.asc'
-
 # Old locations the config replaces with a new path. git and tmux would
 # still read these on top of the new files.
 SUPERSEDED=(.gitconfig .tmux.conf)
@@ -1002,24 +990,8 @@ apps_fedora() {
 
 # The repos some apps need, added only when one of those apps is picked
 apps_fedora_repo() {
-  local v
   case $1 in
-    rpmfusion)
-      rpm -q rpmfusion-free-release rpmfusion-nonfree-release >/dev/null 2>&1 && return 0
-      v=$(rpm -E %fedora)
-      run sudo dnf install -y \
-        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$v.noarch.rpm" \
-        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$v.noarch.rpm"
-      ;;
     warp) fedora_repo cloudflare-warp-stable https://pkg.cloudflareclient.com/cloudflare-warp-ascii.repo ;;
-    vscode)
-      grep -qsF "[code]" "$YUM_REPOS"/*.repo && return 0
-      if (( DRY_RUN )); then
-        say "  would write $YUM_REPOS/vscode.repo (Microsoft's VS Code repo)"
-      else
-        printf '%s\n' "$VSCODE_REPO" | sudo tee "$YUM_REPOS/vscode.repo" >/dev/null
-      fi
-      ;;
   esac
 }
 
