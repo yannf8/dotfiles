@@ -25,6 +25,16 @@
         default-timeout = 0;
         ignore-timeout = 1;
       };
+
+      # Do not disturb (`makoctl mode -t do-not-disturb`): notifications
+      # are kept, not shown; they come back with `makoctl restore`. The
+      # toggle's own "on" bubble (app-name dnd) still shows.
+      "mode=do-not-disturb" = {
+        invisible = 1;
+      };
+      "mode=do-not-disturb app-name=dnd" = {
+        invisible = 0;
+      };
     };
   };
 

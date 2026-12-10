@@ -51,6 +51,20 @@ let
   brightnessNotify = "${./scripts/brightness-notify}";
   font = { names = [ "JetBrainsMono Nerd Font" ]; size = 13.0; };
 
+  # swaylock from dnf; -f returns once it's locked. Used by $mod+Escape and
+  # by swayidle, so the idle lock and the key lock look the same.
+  lock = "swaylock -f -c 1e1e2e";
+
+  # Idle: lock after 5 minutes, screen off after 10, and always lock before
+  # suspend (lid closed, or a sleep key), so the laptop never wakes unlocked.
+  # swayidle from dnf; -w waits for the lock before the system sleeps.
+  idle = lib.concatStringsSep " " [
+    "swayidle -w"
+    "timeout 300 '${lock}'"
+    "timeout 600 'swaymsg \"output * power off\"' resume 'swaymsg \"output * power on\"'"
+    "before-sleep '${lock}'"
+  ];
+
   linuxKeys = {
     "$mod+Shift+e" = "exec swaynag -t warning -m 'You pressed the exit shortcut. Do you really want to exit sway? This will end your Wayland session.' -B 'Yes, exit sway' 'swaymsg exit'";
 
@@ -62,9 +76,15 @@ let
     "--locked XF86MonBrightnessDown" = "exec brightnessctl set 5%- && ${brightnessNotify}";
     "--locked XF86MonBrightnessUp" = "exec brightnessctl set +5% && ${brightnessNotify}";
 
-    # Lock the screen (swaylock from dnf; -f returns once it's locked).
-    # ~/.config/sway/config.d can rebind this to a machine's own locker.
-    "$mod+Escape" = "exec swaylock -f -c 1e1e2e";
+    # Media keys: whatever is playing (Spotify, Firefox, mpv), via MPRIS
+    "--locked XF86AudioPlay" = "exec playerctl play-pause";
+    "--locked XF86AudioPause" = "exec playerctl pause";
+    "--locked XF86AudioPrev" = "exec playerctl previous";
+    "--locked XF86AudioNext" = "exec playerctl next";
+
+    # Lock the screen. ~/.config/sway/config.d can rebind this to a
+    # machine's own locker.
+    "$mod+Escape" = "exec ${lock}";
 
     # Full screen and area to ~/Pictures/screenshots/
     "Print" = screenshot "screen";
@@ -155,7 +175,25 @@ in
         };
       }];
 
-      startup = [{ command = "mako"; }];
+      startup = [
+        { command = "mako"; }
+        { command = idle; }
+        # Bluetooth pairing agent and auto-connect (blueman from dnf). Its
+        # autostart entry is for desktops that run them; sway doesn't.
+        { command = "blueman-applet"; }
+      ];
+
+      window.commands = [
+        # No idle lock while something is fullscreen (a video, a call)
+        { criteria.app_id = ".*"; command = "inhibit_idle fullscreen"; }
+        { criteria.class = ".*"; command = "inhibit_idle fullscreen"; }
+        # Terminal tools opened from waybar (nmtui, htop): a centred pop-up
+        # rather than a new tile
+        {
+          criteria.app_id = "floating-tui";
+          command = "floating enable, resize set width 960 px height 640 px, move position center";
+        }
+      ];
     };
 
     # Must stay last: config.d holds host-local overrides (gitignored), like

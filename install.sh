@@ -18,10 +18,12 @@ NIX_FLAGS=(--extra-experimental-features "nix-command flakes")
 
 # What home/linux/*.nix runs, as "command:fedora-package"
 DESKTOP_NEEDS=(
-  sway:sway swaylock:swaylock waybar:waybar mako:mako fuzzel:fuzzel
-  alacritty:alacritty grimshot:grimshot brightnessctl:brightnessctl
-  pactl:pulseaudio-utils wpctl:wireplumber notify-send:libnotify
-  pavucontrol:pavucontrol wl-copy:wl-clipboard firefox:firefox
+  sway:sway swaylock:swaylock swayidle:swayidle waybar:waybar mako:mako
+  fuzzel:fuzzel alacritty:alacritty grimshot:grimshot
+  brightnessctl:brightnessctl pactl:pulseaudio-utils wpctl:wireplumber
+  notify-send:libnotify pavucontrol:pavucontrol playerctl:playerctl
+  nmtui:NetworkManager-tui blueman-manager:blueman wl-copy:wl-clipboard
+  firefox:firefox
 )
 DESKTOP_FONT_PKG=jetbrains-mono-fonts-all   # fuzzel's "JetBrains Mono"
 

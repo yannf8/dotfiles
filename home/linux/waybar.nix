@@ -1,6 +1,13 @@
 # Waybar from dnf, run by Fedora's packaged waybar.service; this writes its
 # config, style and a restart drop-in.
 { config, lib, pkgs, ... }:
+let
+  # A terminal tool in a centred floating window (sway.nix floats the
+  # floating-tui app_id). waybar runs as a systemd unit whose PATH has only
+  # /usr/bin, so Nix tools are called by their store path.
+  popup = cmd: "alacritty --class floating-tui -e ${cmd}";
+  htop = sortKey: popup "${pkgs.htop}/bin/htop --sort-key ${sortKey}";
+in
 {
   programs.waybar = {
     enable = true;
@@ -12,8 +19,9 @@
     style = ./waybar/style.css;
 
     settings.main = {
-      # Host-local battery name ("bat": BAT0 on the X1, macsmc-battery on the
-      # M1 Air) in the gitignored config.local. Values here win over it.
+      # Host-local battery name ("bat": BAT0 on the X1) in the gitignored
+      # config.local; the M1 Air's is in hosts/macbook-air-m1.nix. Values
+      # here win over it.
       # Without a pin waybar adds up every type=Battery supply, so a
       # plugged-in DualSense drags the percentage off.
       include = [ "~/.config/waybar/config.local" ];
@@ -23,7 +31,7 @@
       spacing = 4;
       modules-left = [ "sway/workspaces" "sway/mode" "sway/scratchpad" ];
       modules-center = [ "clock#1" "clock#2" "clock#3" ];
-      modules-right = [ "pulseaudio" "network" "cpu" "memory" "battery" ];
+      modules-right = [ "pulseaudio" "bluetooth" "network" "cpu" "memory" "battery" ];
 
       "sway/mode" = {
         format = "<span style=\"italic\">{}</span>";
@@ -63,21 +71,49 @@
           car = "";
           default = [ "" "" "" ];
         };
+        # Click: the mixer (outputs, inputs, per-app volume). Right-click:
+        # mute. Scroll: volume.
         on-click = "pavucontrol";
+        on-click-right = "pactl set-sink-mute @DEFAULT_SINK@ toggle";
+        scroll-step = 5;
       };
       network = {
         interval = 30;
         format-wifi = " {essid}";
+        format-ethernet = "󰈀 {ifname}";
         format-disconnected = "Disconnected ⚠";
         tooltip-format = "{ifname}\nIP: {ipaddr}\nGateway: {gwaddr}";
+        tooltip-format-wifi = "{essid} ({signalStrength}%)\nIP: {ipaddr}\nGateway: {gwaddr}";
+        # Click: join a Wi-Fi network (nmtui, from dnf's NetworkManager-tui).
+        # Right-click: edit every connection, VPNs and hotspot included.
+        on-click = popup "nmtui connect";
+        on-click-right = popup "nmtui edit";
+      };
+      # Click: pair and connect devices (blueman, from dnf). Right-click:
+      # Bluetooth on/off.
+      bluetooth = {
+        format = "󰂯";
+        format-off = "󰂲";
+        format-disabled = "󰂲";
+        format-connected = "󰂱 {device_alias}";
+        format-connected-battery = "󰂱 {device_alias} {device_battery_percentage}%";
+        tooltip-format = "{controller_alias}: {status}";
+        tooltip-format-connected = "{controller_alias}: {num_connections} connected\n{device_enumerate}";
+        tooltip-format-enumerate-connected = "{device_alias}";
+        on-click = "blueman-manager";
+        on-click-right = "if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi";
       };
       cpu = {
         interval = 10;
         format = "{usage}% ";
         tooltip = false;
+        # Click: htop, busiest processes first
+        on-click = htop "PERCENT_CPU";
       };
       memory = {
         interval = 10;
+        # Click: htop, biggest processes first
+        on-click = htop "PERCENT_MEM";
         format = "{}% ";
       };
       battery = {
@@ -91,68 +127,15 @@
         format-charging = "{capacity}% {icon}";
         format-plugged = "{capacity}% ";
         format-alt = "{time} {icon}";
+        # Click flips between percentage and time left (format-alt);
+        # hovering shows both and the power draw
+        tooltip-format = "{capacity}%, {timeTo}\n{power:.1f} W";
         format-icons = [ "" "" "" "" "" ];
       };
 
-      # Defined but not in any modules-* list, so unused
-      keyboard-state = {
-        numlock = true;
-        capslock = true;
-        format = "{name} {icon}";
-        format-icons = {
-          locked = "";
-          unlocked = "";
-        };
-      };
+      # Not in modules-right yet: where apps put their status icons
       tray = {
         spacing = 10;
-      };
-      temperature = {
-        critical-threshold = 80;
-        format = "{temperatureC}°C {icon}";
-        format-icons = [ "" "" "" ];
-      };
-      backlight = {
-        interval = 30;
-        format = "{percent}% {icon}";
-        format-icons = [ "🌑" "🌘" "🌗" "🌖" "🌕" ];
-      };
-      "battery#bat2" = {
-        bat = "BAT2";
-      };
-      power-profiles-daemon = {
-        format = "{icon}";
-        tooltip-format = "Power profile: {profile}\nDriver: {driver}";
-        tooltip = true;
-        format-icons = {
-          default = "";
-          performance = "";
-          balanced = "";
-          power-saver = "";
-        };
-      };
-      "custom/media" = {
-        format = "{icon} {text}";
-        return-type = "json";
-        max-length = 40;
-        format-icons = {
-          spotify = "";
-          default = "🎜";
-        };
-        escape = true;
-        exec = "$HOME/.config/waybar/mediaplayer.py 2> /dev/null";
-      };
-      "custom/power" = {
-        format = "⏻ ";
-        tooltip = false;
-        menu = "on-click";
-        menu-file = "$HOME/.config/waybar/power_menu.xml";
-        menu-actions = {
-          shutdown = "shutdown";
-          reboot = "reboot";
-          suspend = "systemctl suspend";
-          hibernate = "systemctl hibernate";
-        };
       };
     };
   };

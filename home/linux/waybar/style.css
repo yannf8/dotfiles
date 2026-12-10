@@ -84,6 +84,7 @@ button:hover {
 #temperature,
 #backlight,
 #network,
+#bluetooth,
 #pulseaudio,
 #wireplumber,
 #custom-media,
@@ -190,6 +191,15 @@ label:focus {
 
 #network.disconnected {
     background-color: #f53c3c;
+}
+
+#bluetooth {
+    background-color: #34495e;
+}
+
+#bluetooth.off,
+#bluetooth.disabled {
+    color: #7f8c8d;
 }
 
 #pulseaudio {
