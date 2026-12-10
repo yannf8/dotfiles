@@ -1,6 +1,6 @@
 # Waybar from dnf, run by Fedora's packaged waybar.service; this writes its
 # config, style and a restart drop-in.
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 {
   programs.waybar = {
     enable = true;
@@ -156,6 +156,14 @@
       };
     };
   };
+
+  # Start the packaged waybar.service with sway, and only with sway: its
+  # own WantedBy=graphical-session.target would also put it on KDE.
+  # sway-session.target comes up once Fedora's sway-systemd has imported
+  # WAYLAND_DISPLAY, so waybar finds the compositor. Same as
+  # `systemctl --user add-wants sway-session.target waybar.service`.
+  xdg.configFile."systemd/user/sway-session.target.wants/waybar.service".source =
+    config.lib.file.mkOutOfStoreSymlink "/usr/lib/systemd/user/waybar.service";
 
   # Drop-in over the packaged waybar.service. The battery module aborts the
   # whole bar (SIGABRT) if a power_supply device vanishes mid-scan, as a

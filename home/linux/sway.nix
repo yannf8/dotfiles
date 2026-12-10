@@ -6,7 +6,8 @@ let
   inherit (keys) directions;
 
   screenshot = target:
-    ''exec grimshot --notify save ${target} "$HOME/Pictures/screenshots/screenshot-$(date +'%d-%m-%Y_%H-%M-%S').png"'';
+    # grim can't create the folder itself, so make sure it's there
+    ''exec mkdir -p "$HOME/Pictures/screenshots" && grimshot --notify save ${target} "$HOME/Pictures/screenshots/screenshot-$(date +'%d-%m-%Y_%H-%M-%S').png"'';
 
   # Action names from keys.nix -> sway commands
   actions = {
@@ -60,6 +61,10 @@ let
     "--locked XF86AudioMicMute" = ''exec pactl set-source-mute \@DEFAULT_SOURCE@ toggle && notify-send -r 9993 "Microphone" "$(pactl get-source-mute @DEFAULT_SOURCE@ | awk '{print $2}')"'';
     "--locked XF86MonBrightnessDown" = "exec brightnessctl set 5%- && ${brightnessNotify}";
     "--locked XF86MonBrightnessUp" = "exec brightnessctl set +5% && ${brightnessNotify}";
+
+    # Lock the screen (swaylock from dnf; -f returns once it's locked).
+    # ~/.config/sway/config.d can rebind this to a machine's own locker.
+    "$mod+Escape" = "exec swaylock -f -c 1e1e2e";
 
     # Full screen and area to ~/Pictures/screenshots/
     "Print" = screenshot "screen";
@@ -153,8 +158,8 @@ in
       startup = [{ command = "mako"; }];
     };
 
-    # Must stay last: config.d holds the swaylock chooser ($mod+Escape) and
-    # the host-local monitor layout (gitignored)
+    # Must stay last: config.d holds host-local overrides (gitignored), like
+    # the monitor layout or a different locker on $mod+Escape
     extraConfig = ''
       include /etc/sway/config.d/*
       include ~/.config/sway/config.d/*
