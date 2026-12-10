@@ -55,13 +55,14 @@ let
   # by swayidle, so the idle lock and the key lock look the same.
   lock = "swaylock -f -c 1e1e2e";
 
-  # Idle: lock after 5 minutes, screen off after 10, and always lock before
-  # suspend (lid closed, or a sleep key), so the laptop never wakes unlocked.
-  # swayidle from dnf; -w waits for the lock before the system sleeps.
+  # Idle: sleep after 5 minutes without input, the same as a short press of
+  # the power key (logind, set up by install.sh). Always lock before sleep
+  # (idle, lid closed, power key, sleep key), so the laptop never wakes
+  # unlocked. swayidle from dnf; -w waits for the lock before the system
+  # sleeps. Fullscreen windows and apps that ask (a video) hold it off.
   idle = lib.concatStringsSep " " [
     "swayidle -w"
-    "timeout 300 '${lock}'"
-    "timeout 600 'swaymsg \"output * power off\"' resume 'swaymsg \"output * power on\"'"
+    "timeout 300 'systemctl suspend'"
     "before-sleep '${lock}'"
   ];
 

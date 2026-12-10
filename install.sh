@@ -526,6 +526,33 @@ apple_keyboard() {
   installed "Fn and left Control swapped"
 }
 
+# The power key is the Touch ID key, just above Backspace, so it gets hit
+# by mistake; logind's default for a press is to power off. A tap sleeps
+# instead (swayidle locks first); holding it ~5 seconds still powers off.
+LOGIND_POWER_CONF=/etc/systemd/logind.conf.d/power-key.conf
+LOGIND_POWER_TEXT='[Login]
+HandlePowerKey=suspend
+HandlePowerKeyLongPress=poweroff'
+
+apple_power_key() {
+  [[ $OS == linux && -r /proc/device-tree/compatible ]] || return 0
+  tr '\0' '\n' </proc/device-tree/compatible | grep -Fxq apple,arm-platform || return 0
+  step "Power key"
+  if [[ -f $LOGIND_POWER_CONF && "$(cat "$LOGIND_POWER_CONF")" == "$LOGIND_POWER_TEXT" ]]; then
+    say "a tap of the power key sleeps; holding it powers off"
+    return
+  fi
+  if (( DRY_RUN )); then
+    say "  would write $LOGIND_POWER_CONF: $LOGIND_POWER_TEXT"
+    return
+  fi
+  sudo mkdir -p "$(dirname "$LOGIND_POWER_CONF")"
+  printf '%s\n' "$LOGIND_POWER_TEXT" | sudo tee "$LOGIND_POWER_CONF" >/dev/null
+  # A reload rereads logind.conf without ending anyone's session
+  run sudo systemctl reload systemd-logind || warn "couldn't reload logind; the power key changes after a reboot"
+  installed "power key: tap sleeps, hold powers off"
+}
+
 choose_desktop() {
   if [[ $OS == mac ]]; then
     TARGET=mac
@@ -1161,6 +1188,7 @@ main() {
   dev_tools
   choose_desktop
   apple_keyboard
+  apple_power_key
   # Before anything writes into ~/.config, so nothing lands in an old repo
   remove_old_links
   move_superseded
