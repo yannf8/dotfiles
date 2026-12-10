@@ -17,4 +17,10 @@ in
       "application/pdf" = "okularApplication_pdf.desktop";
     };
   };
+
+  # KDE, Firefox and app installers rewrite mimeapps.list in place of the
+  # link (e.g. on "set as default"), and the next rebuild would then stop
+  # with "would be clobbered". This config owns the file, so replace it.
+  xdg.configFile."mimeapps.list".force = true;
+  xdg.dataFile."applications/mimeapps.list".force = true;
 }

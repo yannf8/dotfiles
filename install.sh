@@ -31,7 +31,7 @@ FEDORA_DEV_PKGS=(
   gcc gcc-c++ make gdb clang-tools-extra       # C/C++ builds, clangd
   git curl unzip openssh-clients wl-clipboard  # git, live-share, clipboard
   zathura zathura-pdf-mupdf                    # PDF viewer for vimtex and markdown-pdf
-  latexmk texlive-scheme-basic texlive-xetex
+  latexmk texlive-scheme-basic texlive-xetex texlive-latexindent
   texlive-collection-latexrecommended texlive-collection-fontsrecommended
   # LaTeX packages pandoc's PDF template loads
   texlive-framed texlive-upquote texlive-ulem texlive-soul texlive-multirow
@@ -218,6 +218,17 @@ mac_has() {
 fedora_repo() {
   local id=$1 url=$2
   if grep -qsF "[$id]" "$YUM_REPOS"/*.repo; then return 0; fi
+  # A repo with no build for this release breaks every later dnf command
+  # (dnf5 doesn't skip unavailable repos), so check before adding it
+  local rel base
+  rel=$(rpm -E %fedora)
+  base=$(curl -fsSL "$url" 2>/dev/null | sed -n 's/^baseurl=//p' | head -n 1)
+  base=${base//\$releasever/$rel}
+  base=${base//\$basearch/$(uname -m)}
+  if [[ -n $base ]] && ! curl -fsI "${base%/}/repodata/repomd.xml" >/dev/null 2>&1; then
+    warn "$id has no packages for Fedora $rel ($base); not adding it"
+    return 1
+  fi
   rpm -q dnf5-plugins >/dev/null 2>&1 || run sudo dnf install -y dnf5-plugins
   run sudo dnf config-manager addrepo --from-repofile="$url"
 }
@@ -291,8 +302,15 @@ detect_system() {
     Linux)
       OS=linux
       # shellcheck disable=SC1091
-      DISTRO=$( . /etc/os-release 2>/dev/null && printf '%s' "${ID:-unknown}") || DISTRO=unknown
-      say "Linux ($DISTRO) on $ARCH"
+      local id like
+      id=$( . /etc/os-release 2>/dev/null && printf '%s' "${ID:-unknown}") || id=unknown
+      like=$( . /etc/os-release 2>/dev/null && printf '%s' "${ID_LIKE:-}") || like=""
+      # Fedora remixes (Asahi: ID=fedora-asahi-remix, ID_LIKE=fedora) are Fedora here
+      case " $id $like " in
+        *" fedora "*) DISTRO=fedora ;;
+        *) DISTRO=$id ;;
+      esac
+      say "Linux ($id) on $ARCH"
       case $ARCH in
         x86_64|aarch64) ;;
         *) die "no configuration for $ARCH (only x86_64 and aarch64)" ;;
@@ -335,11 +353,13 @@ sudo_once() {
     return
   fi
   say "Some steps install system software, so sudo asks for your password once, here."
-  sudo -v || die "this needs sudo (an administrator account)"
+  # sudo -v asks for a password even under a NOPASSWD rule when another
+  # rule (like %wheel) still wants one, so try without asking first
+  sudo -n true 2>/dev/null || sudo -v || die "this needs sudo (an administrator account)"
   # Stops by itself if this script is gone or sudo stops accepting -n
   while sleep 50; do
     kill -0 "$$" 2>/dev/null || exit 0
-    sudo -n -v 2>/dev/null || exit 0
+    sudo -n true 2>/dev/null || exit 0
   done >/dev/null 2>&1 &
   SUDO_KEEPALIVE_PID=$!
   trap stop_sudo_keepalive EXIT
@@ -814,7 +834,7 @@ setup_tailscale() {
   else
     confirm "Install Tailscale (a private network between your devices)?" y || return 0
     if [[ $DISTRO == fedora ]]; then
-      fedora_repo tailscale-stable https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+      fedora_repo tailscale-stable https://pkgs.tailscale.com/stable/fedora/tailscale.repo || { warn "Tailscale skipped"; return 0; }
       run sudo dnf install -y tailscale || { warn "Tailscale failed to install"; return 0; }
     else
       run_installer https://tailscale.com/install.sh sh || { warn "Tailscale failed to install"; return 0; }
@@ -957,7 +977,7 @@ apps_fedora() {
     case $fedora in
       dnf:*:*)
         repo=${id#*:}
-        apps_fedora_repo "$repo"
+        apps_fedora_repo "$repo" || { warn "skipping $name"; continue; }
         pkgs+=("${id%%:*}")
         names+=("$name")
         ;;
@@ -980,11 +1000,20 @@ apps_fedora() {
     if flatpak remotes --columns=name,filter 2>/dev/null | awk '$1 == "flathub" && $2 != "-" && $2 != "" { found = 1 } END { exit !found }'; then
       run sudo flatpak remote-modify --no-filter flathub
     fi
-    if run sudo flatpak install -y --noninteractive flathub "${flatpaks[@]}"; then
-      installed "$(join "${fnames[@]}") (Flathub)"
-    else
-      warn "flatpak failed to install $(join "${fnames[@]}"); carrying on"
-    fi
+    # One at a time, so one missing app doesn't stop the rest. Several apps
+    # (Spotify, Zoom, Parsec) are built for x86_64 only.
+    local i
+    for i in "${!flatpaks[@]}"; do
+      if ! (( DRY_RUN )) && ! flatpak remote-info flathub "${flatpaks[i]}" >/dev/null 2>&1; then
+        warn "${fnames[i]} isn't on Flathub for $(uname -m); skipped"
+        continue
+      fi
+      if run sudo flatpak install -y --noninteractive flathub "${flatpaks[i]}"; then
+        installed "${fnames[i]} (Flathub)"
+      else
+        warn "flatpak failed to install ${fnames[i]}; carrying on"
+      fi
+    done
   fi
 }
 
