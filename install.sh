@@ -472,16 +472,71 @@ find_repo() {
   fi
 }
 
+# Machines with a configuration of their own (hosts/*.nix: keys, hardware),
+# by their device-tree "compatible" string: "compatible|target|name"
+MACHINES=(
+  "apple,j313|macbook-air-m1|MacBook Air (M1, 2020)"
+)
+
+# The flake target for this machine's own config, if it has one
+machine_target() {
+  local dt=/proc/device-tree/compatible entry compat target name
+  [[ -r $dt ]] || return 1
+  for entry in "${MACHINES[@]}"; do
+    IFS='|' read -r compat target name <<<"$entry"
+    if tr '\0' '\n' <"$dt" | grep -Fxq "$compat"; then
+      say "this is a $name: using its own configuration ($target)" >&2
+      printf '%s' "$target"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Linux on an Apple silicon Mac (Asahi): Fn is in the bottom-left corner,
+# where a PC keyboard has Control. The kernel's hid_apple driver can swap
+# the two (Fn never reaches sway, so only the driver can).
+HID_APPLE_CONF=/etc/modprobe.d/hid_apple-swap-fn-ctrl.conf
+HID_APPLE_SWAP=/sys/module/hid_apple/parameters/swap_fn_leftctrl
+
+apple_keyboard() {
+  [[ $OS == linux && -r /proc/device-tree/compatible ]] || return 0
+  tr '\0' '\n' </proc/device-tree/compatible | grep -Fxq apple,arm-platform || return 0
+  step "Apple keyboard"
+  if grep -qs '^options hid_apple .*swap_fn_leftctrl=1' /etc/modprobe.d/*.conf; then
+    say "Fn and left Control are swapped"
+    return
+  fi
+  confirm "Swap Fn and left Control, so Control is in the corner like on a PC?" y || return 0
+  # Its own file: modprobe adds up every options line for a module
+  if (( DRY_RUN )); then
+    say "  would write $HID_APPLE_CONF: options hid_apple swap_fn_leftctrl=1"
+  else
+    printf 'options hid_apple swap_fn_leftctrl=1\n' | sudo tee "$HID_APPLE_CONF" >/dev/null
+  fi
+  # Now, without a reboot
+  if [[ -e $HID_APPLE_SWAP ]]; then
+    run sudo sh -c "echo 1 > $HID_APPLE_SWAP" || warn "couldn't swap them now; they swap after a reboot"
+  fi
+  # The initramfs loads hid_apple too (for the disk password prompt) with
+  # the modprobe.d it was built with, so rebuild it
+  if have dracut; then
+    run sudo dracut -f || warn "dracut failed; the swap may only start once the system is up"
+  fi
+  installed "Fn and left Control swapped"
+}
+
 choose_desktop() {
   if [[ $OS == mac ]]; then
     TARGET=mac
     return
   fi
   step "Desktop"
-  local default=n
+  local default=n machine
   if have sway || [[ $DISTRO == fedora ]]; then default=y; fi
   if confirm "Set up the sway desktop (sway, waybar, mako, fuzzel)?" "$default"; then
     TARGET=$ARCH-linux-desktop
+    if machine=$(machine_target); then TARGET=$machine; fi
     desktop_packages
   else
     TARGET=$ARCH-linux
@@ -1105,6 +1160,7 @@ main() {
   find_repo
   dev_tools
   choose_desktop
+  apple_keyboard
   # Before anything writes into ~/.config, so nothing lands in an old repo
   remove_old_links
   move_superseded

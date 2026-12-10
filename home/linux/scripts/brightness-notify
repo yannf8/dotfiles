@@ -1,5 +1,12 @@
 #!/bin/bash
+# brightness-notify [DEVICE [TITLE]]: show a device's brightness as a
+# notification. No device: the screen (brightnessctl's default).
 
-BRIGHTNESS=$(brightnessctl -m | cut -d, -f4)
+DEVICE=${1:-}
+TITLE=${2:-Brightness}
+ID=9992
+[ -n "$DEVICE" ] && ID=9995   # its own bubble, so screen and keyboard don't replace each other
 
-notify-send -r 9992 "Brightness" "$BRIGHTNESS"
+BRIGHTNESS=$(brightnessctl -m ${DEVICE:+-d "$DEVICE"} | cut -d, -f4)
+
+notify-send -r "$ID" "$TITLE" "$BRIGHTNESS"

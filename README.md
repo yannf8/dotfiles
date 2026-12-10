@@ -31,6 +31,7 @@ Edit the config, then run `rebuild`. Flakes only see files that git tracks, so `
 | `home/darwin` | Mac-only home bits |
 | `home/keys.nix` | Window-manager keys for sway and AeroSpace |
 | `hosts/linux.nix` | Standalone home-manager on any Linux |
+| `hosts/macbook-air-m1.nix` | MacBook Air (M1, 2020) on Asahi: top-row keys, keyboard backlight; the installer picks it on that machine |
 | `hosts/mac` | nix-darwin: AeroSpace, macOS defaults, Homebrew casks |
 
 On Linux, GUI apps (sway, waybar, alacritty) come from the distro, and Nix only writes their config.

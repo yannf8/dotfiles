@@ -32,14 +32,15 @@
         else "yannf";   # pure evaluation, e.g. nix flake check
 
       # Standalone home-manager on a non-NixOS Linux, with or without the
-      # sway desktop
-      linux = system: desktop: home-manager.lib.homeManagerConfiguration {
+      # sway desktop, plus a machine's own module if it has one
+      linux = system: desktop: machine: home-manager.lib.homeManagerConfiguration {
         pkgs = nixpkgs.legacyPackages.${system};
         extraSpecialArgs = { inherit user; };
         modules = [
           self.homeModules.default
           ./hosts/linux.nix
-        ] ++ nixpkgs.lib.optional desktop self.homeModules.linux;
+        ] ++ nixpkgs.lib.optional desktop self.homeModules.linux
+          ++ nixpkgs.lib.optional (machine != null) machine;
       };
     in
     {
@@ -59,10 +60,13 @@
 
       # install.sh picks one; rebuild remembers it
       homeConfigurations = {
-        "x86_64-linux" = linux "x86_64-linux" false;
-        "x86_64-linux-desktop" = linux "x86_64-linux" true;
-        "aarch64-linux" = linux "aarch64-linux" false;
-        "aarch64-linux-desktop" = linux "aarch64-linux" true;
+        "x86_64-linux" = linux "x86_64-linux" false null;
+        "x86_64-linux-desktop" = linux "x86_64-linux" true null;
+        "aarch64-linux" = linux "aarch64-linux" false null;
+        "aarch64-linux-desktop" = linux "aarch64-linux" true null;
+
+        # Machines with keys or hardware of their own (install.sh spots them)
+        "macbook-air-m1" = linux "aarch64-linux" true ./hosts/macbook-air-m1.nix;
       };
 
       # Apple Silicon Mac: nix-darwin for the system, home-manager inside it
