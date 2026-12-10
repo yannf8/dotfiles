@@ -480,6 +480,9 @@ in
       clangd = {
         enable = true;
         package = null;
+        # lspconfig's list minus c.doxygen/cpp.doxygen: no filetype by
+        # those names exists, and :checkhealth warns about them
+        config.filetypes = [ "c" "cpp" "objc" "objcpp" "cuda" ];
       };
       rust_analyzer.enable = true;
 
@@ -1290,6 +1293,10 @@ in
     };
 
     # Tools the plugins above shell out to
-    extraPackages = [ pkgs.prettierd ];
+    extraPackages = [
+      pkgs.prettierd
+      pkgs.prettier    # conform's fallback when prettierd can't start
+      pkgs.tree-sitter # the CLI nvim-treesitter builds parsers with (:TSInstall)
+    ];
   };
 }
