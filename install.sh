@@ -886,7 +886,8 @@ first_switch() {
       [[ $(nix_cmd eval --impure "$DOTFILES#darwinConfigurations" --apply 'c: c ? mac' 2>/dev/null) != true ]]; then
       die "$(pretty "$DOTFILES") has no darwinConfigurations.mac yet"
     fi
-    run sudo "$(command -v nix)" "${NIX_FLAGS[@]}" run nix-darwin -- switch --impure --flake "$DOTFILES#mac"
+    # nix-darwin as pinned in flake.lock, not whatever the registry points at
+    run sudo "$(command -v nix)" "${NIX_FLAGS[@]}" run --inputs-from "$DOTFILES" nix-darwin -- switch --impure --flake "$DOTFILES#mac"
     return
   fi
 
@@ -945,8 +946,12 @@ setup_tailscale() {
 }
 
 tailscale_mac() {
+  # The app, or the CLI and daemon from Homebrew's formula (or Nix): either
+  # way it's there, and a second install would run two tailscaleds
   if mac_has Tailscale.app; then
     say "found Tailscale.app"
+  elif have tailscale; then
+    say "found tailscale $(tailscale version 2>/dev/null | head -n 1) ($(command -v tailscale))"
   else
     confirm "Install Tailscale (a private network between your devices)?" y || return 0
     brew_ready || return 0
